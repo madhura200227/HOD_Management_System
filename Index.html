@@ -112,7 +112,7 @@
               <div>
                 <h2 data-i18n="step1Title">HOD, Department &amp; Employee Selection</h2>
                 <p class="card-desc" data-i18n="step1Desc">
-                  Select HOD and Department to load all mapped employees and auto-verify Biometric Number and Designation.
+                  Select HOD and Department, and choose any employee from the shared directory to auto-fill Biometric Number and Designation.
                 </p>
               </div>
             </div>
@@ -153,7 +153,7 @@
                   <span data-i18n="empLabel">Employee Name</span>
                   <span class="req">*</span>
                 </label>
-                <select id="employeeSelect" name="employeeRecordId" required disabled>
+                <select id="employeeSelect" name="employeeRecordId" required>
                   <option value="">-- Select Employee --</option>
                 </select>
                 <small class="field-hint" id="empCountHint"></small>
@@ -224,6 +224,10 @@
               <div class="meta-item">
                 <span class="meta-label" data-i18n="metaEmpType">Employment Type</span>
                 <strong id="metaEmpType" class="meta-value"></strong>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label" data-i18n="metaEmpDept">Sheet Department</span>
+                <strong id="metaEmpDept" class="meta-value"></strong>
               </div>
               <div class="meta-item">
                 <span class="meta-label" data-i18n="metaEmpId">Database ID</span>

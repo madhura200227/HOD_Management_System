@@ -25,10 +25,10 @@ HOD_Management_System/
 
 ## Key Features Implemented
 
-1. **Cascading Dropdowns (`HOD -> Department -> Employee -> Biometric & Designation`)**
+1. **Cascading HOD/Department & Shared Employee Directory (`HOD -> Department`, `All Employees -> Biometric & Designation`)**
    - Populates HODs/Authorities and their mapped departments from `HOD_Department_Map` (seeded from the college HOD directory PDF + existing employee sheet sections).
-   - Displays all active employees in the selected department from `Employee_Master` (dynamically synced from `Form responses 1` without hardcoding employee records).
-   - Automatically populates and locks **Biometric Number** and **Designation** from the database to prevent data-entry mismatches.
+   - Displays **all** active employees from `Employee_Master` uniformly for every HOD and department (so Vice Principals, Coordinators, and HODs can select any staff member without department lockouts).
+   - Automatically populates and locks **Biometric Number**, **Designation**, **Mapped Work Category**, **Employment Type**, and **Sheet Department** from the database to prevent data-entry mismatches.
 2. **Dynamic Work Activities for 6 Categories**
    - Maps each employee's designation + department into the 6 standard categories from the Work Distribution PDF:
      - `Office Peon` (`कार्यालय परिचर`) — 4 activities

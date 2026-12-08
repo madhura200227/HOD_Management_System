@@ -39,7 +39,7 @@
       printReceiptBtn: 'Print Receipt',
       nextEmployeeBtn: 'Next Employee in Same Dept',
       step1Title: 'HOD, Department & Employee Selection',
-      step1Desc: 'Select HOD and Department to load all mapped employees and auto-verify Biometric Number and Designation.',
+      step1Desc: 'Select HOD and Department, and choose any employee from the shared directory to auto-fill Biometric Number and Designation.',
       hodLabel: 'HOD / Authority Name',
       deptLabel: 'Department',
       empLabel: 'Employee Name',
@@ -50,6 +50,7 @@
       periodHint: 'Prevents accidental duplicate submissions for the same employee & period.',
       metaCategory: 'Mapped Work Category',
       metaEmpType: 'Employment Type',
+      metaEmpDept: 'Sheet Department',
       metaEmpId: 'Database ID',
       step2Title: 'Work Distribution Activities & Hours',
       step2Desc: "Activities are loaded dynamically for the employee's designation category in Marathi and English.",
@@ -82,10 +83,10 @@
       selectHodOpt: '-- Select HOD / Authority --',
       selectDeptOpt: '-- Select Department --',
       selectEmpOpt: '-- Select Employee --',
-      noEmpInDept: '-- No employees mapped in this department --',
+      noEmpInDept: '-- No employees available --',
       autoOpt: '-- Auto-populated --',
       hrsUnit: 'hrs',
-      empCountText: function(n) { return n + (n === 1 ? ' employee found in department' : ' employees found in department'); },
+      empCountText: function(n) { return 'Showing all ' + n + (n === 1 ? ' employee (shared across all HODs)' : ' employees (shared across all HODs)'); },
       deptCountText: function(n) { return n + (n === 1 ? ' Dept' : ' Depts'); },
       limitsText: function(perAct, maxTot) {
         return 'Limits: max ' + perAct + ' hrs/activity • max ' + maxTot + ' hrs total';
@@ -118,7 +119,7 @@
       printReceiptBtn: 'पावती प्रिंट करा',
       nextEmployeeBtn: 'त्याच विभागातील पुढील कर्मचारी',
       step1Title: 'विभागप्रमुख (HOD), विभाग आणि कर्मचारी निवड',
-      step1Desc: 'विभागप्रमुख व विभाग निवडा; संबंधित सर्व कर्मचारी यादीतून निवडल्यावर बायोमेट्रिक क्रमांक व पदनाम आपोआप भरेल.',
+      step1Desc: 'विभागप्रमुख व विभाग निवडा; सर्व कर्मचाऱ्यांच्या सामायिक यादीतून कर्मचारी निवडल्यावर बायोमेट्रिक क्रमांक, पदनाम व उर्वरित तपशील आपोआप भरतात.',
       hodLabel: 'विभागप्रमुख / प्राधिकृत अधिकारी',
       deptLabel: 'विभाग',
       empLabel: 'कर्मचाऱ्याचे नाव',
@@ -129,6 +130,7 @@
       periodHint: 'एकाच कर्मचाऱ्याची एकाच कालावधीसाठी दुहेरी नोंद टाळण्यासाठी उपयुक्त.',
       metaCategory: 'लागू कार्य श्रेणी',
       metaEmpType: 'नेमणूक प्रकार',
+      metaEmpDept: 'नोंदवलेला विभाग',
       metaEmpId: 'डेटाबेस क्र.',
       step2Title: 'कार्य वाटप कामे व कामाचे तास',
       step2Desc: 'कर्मचाऱ्याच्या पदनाम श्रेणीनुसार नेमकी कामे मराठी व इंग्रजी दोन्ही भाषांत दिसतात.',
@@ -161,10 +163,10 @@
       selectHodOpt: '-- विभागप्रमुख / अधिकारी निवडा --',
       selectDeptOpt: '-- विभाग निवडा --',
       selectEmpOpt: '-- कर्मचारी निवडा --',
-      noEmpInDept: '-- या विभागात कर्मचारी नोंदवलेले नाहीत --',
+      noEmpInDept: '-- कोणतेही कर्मचारी उपलब्ध नाहीत --',
       autoOpt: '-- आपोआप भरेल --',
       hrsUnit: 'तास',
-      empCountText: function(n) { return 'या विभागात ' + n + ' कर्मचारी आढळले'; },
+      empCountText: function(n) { return 'सर्व विभागप्रमुखांसाठी उपलब्ध एकूण ' + n + ' कर्मचारी'; },
       deptCountText: function(n) { return n + ' विभाग'; },
       limitsText: function(perAct, maxTot) {
         return 'मर्यादा: प्रति काम कमाल ' + perAct + ' तास • एकूण कमाल ' + maxTot + ' तास';
@@ -250,6 +252,7 @@
         }
 
         populateHodDropdown();
+        populateAllEmployeesDropdown();
         renderRecentSubmissions();
         updateHeaderInstitutionFromConfig();
         if (isManualRefresh) {
@@ -313,9 +316,7 @@
     if (prevHod) {
       populateDepartmentDropdown(prevHod, prevDept);
     }
-    if (prevDept) {
-      populateEmployeeDropdown(prevDept, prevEmp);
-    }
+    populateAllEmployeesDropdown(prevEmp);
     if (APP_STATE.selectedEmployee) {
       updateEmployeeMetaStrip(APP_STATE.selectedEmployee);
       renderActivitiesForEmployee(APP_STATE.selectedEmployee, true);
@@ -366,7 +367,7 @@
     var hodName = document.getElementById('hodSelect').value;
     var hintEl = document.getElementById('hodRoleHint');
 
-    resetDepartmentAndBelow();
+    resetDepartmentOnly();
     if (!hodName) {
       hintEl.textContent = '';
       return;
@@ -418,24 +419,15 @@
 
   function onDepartmentChange() {
     clearFieldError('department');
-    var dept = document.getElementById('departmentSelect').value;
-    resetEmployeeAndBelow();
-    if (!dept) return;
-
-    populateEmployeeDropdown(dept, '');
     if (document.getElementById('filterBySelectedDeptCheck').checked) {
       renderRecentSubmissions();
     }
   }
 
-  function populateEmployeeDropdown(department, preserveEmpId) {
+  function populateAllEmployeesDropdown(preserveEmpId) {
     var empSel = document.getElementById('employeeSelect');
     var hint = document.getElementById('empCountHint');
-    var deptTarget = department.toLowerCase();
-
-    var emps = APP_STATE.employees.filter(function(e) {
-      return e.department.toLowerCase() === deptTarget;
-    });
+    var emps = APP_STATE.employees || [];
 
     empSel.innerHTML = '';
     if (emps.length === 0) {
@@ -447,7 +439,8 @@
 
     empSel.appendChild(makeOption('', t('selectEmpOpt')));
     emps.forEach(function(e) {
-      var label = e.employeeName + ' [' + e.biometricNo + ' • ' + e.rawDesignation + ']';
+      var deptPart = e.department ? ' • ' + e.department : '';
+      var label = e.employeeName + ' [' + e.biometricNo + ' • ' + e.rawDesignation + deptPart + ']';
       empSel.appendChild(makeOption(e.employeeRecordId, label));
     });
     empSel.disabled = false;
@@ -502,26 +495,23 @@
     document.getElementById('metaWorkCategory').textContent =
       APP_STATE.lang === 'mr' ? catInfo.mr + ' (' + catInfo.en + ')' : catInfo.en + ' (' + catInfo.mr + ')';
     document.getElementById('metaEmpType').textContent = emp.employmentType || '-';
+    document.getElementById('metaEmpDept').textContent = emp.department || '-';
     document.getElementById('metaEmpId').textContent = emp.employeeRecordId;
     strip.classList.remove('hidden');
   }
 
-  function resetDepartmentAndBelow() {
+  function resetDepartmentOnly() {
     var deptSel = document.getElementById('departmentSelect');
     deptSel.innerHTML = '';
     deptSel.appendChild(makeOption('', t('selectDeptOpt')));
     deptSel.disabled = true;
     document.getElementById('deptCountBadge').classList.add('hidden');
     document.getElementById('deptHint').textContent = '';
-    resetEmployeeAndBelow();
   }
 
-  function resetEmployeeAndBelow() {
+  function resetEmployeeSelection() {
     var empSel = document.getElementById('employeeSelect');
-    empSel.innerHTML = '';
-    empSel.appendChild(makeOption('', t('selectEmpOpt')));
-    empSel.disabled = true;
-    document.getElementById('empCountHint').textContent = '';
+    empSel.value = '';
     clearAutoPopulatedFields();
   }
 
@@ -1037,7 +1027,8 @@
       document.getElementById('hodSelect').value = '';
       document.getElementById('hodRoleHint').textContent = '';
       document.getElementById('receiptSection').classList.add('hidden');
-      resetDepartmentAndBelow();
+      resetDepartmentOnly();
+      resetEmployeeSelection();
     }
   }
 

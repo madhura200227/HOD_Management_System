@@ -234,13 +234,13 @@ function submitWorkDistribution(payload) {
       );
     }
 
-    // 2. Verify Employee against Employee_Master
-    var empMatch = findVerifiedEmployee_(employees, employeeRecordId, department, employeeName, biometricNo, rawDesignation);
+    // 2. Verify Employee against Employee_Master (all active employees are available across HODs/departments)
+    var empMatch = findVerifiedEmployee_(employees, employeeRecordId, employeeName, biometricNo, rawDesignation);
     if (!empMatch) {
       return buildValidationError_(
         'EMPLOYEE_VERIFICATION_FAILED',
-        'Employee details (Name, Department, Biometric No, Designation) do not match active database records.',
-        'कर्मचाऱ्याची माहिती (नाव, विभाग, बायोमेट्रिक क्रमांक, पदनाम) डेटाबेसमधील सक्रिय नोंदींशी जुळत नाही.',
+        'Employee details (Name, Biometric No, Designation) do not match active database records.',
+        'कर्मचाऱ्याची माहिती (नाव, बायोमेट्रिक क्रमांक, पदनाम) डेटाबेसमधील सक्रिय नोंदींशी जुळत नाही.',
         { employeeName: 'Verification mismatch' }
       );
     }
@@ -371,7 +371,7 @@ function submitWorkDistribution(payload) {
       subSheet,
       empMatch.biometricNo,
       empMatch.employeeName,
-      empMatch.department,
+      hodMatch.department,
       workPeriod,
       duplicateMode
     );
@@ -420,7 +420,7 @@ function submitWorkDistribution(payload) {
       workPeriod,
       hodMatch.hodName,
       hodMatch.hodRole,
-      empMatch.department,
+      hodMatch.department,
       empMatch.employeeRecordId,
       empMatch.employeeName,
       "'" + empMatch.biometricNo, // preserve exact string / leading zeros
@@ -450,7 +450,7 @@ function submitWorkDistribution(payload) {
         now,
         workPeriod,
         hodMatch.hodName,
-        empMatch.department,
+        hodMatch.department,
         empMatch.employeeName,
         "'" + empMatch.biometricNo,
         empMatch.rawDesignation,
@@ -477,7 +477,7 @@ function submitWorkDistribution(payload) {
         timestamp: timestampFormatted,
         workPeriod: workPeriod,
         hodName: hodMatch.hodName,
-        department: empMatch.department,
+        department: hodMatch.department,
         employeeName: empMatch.employeeName,
         biometricNo: empMatch.biometricNo,
         rawDesignation: empMatch.rawDesignation,
@@ -753,9 +753,8 @@ function findHodMapping_(mappings, hodName, department) {
 /**
  * @private
  */
-function findVerifiedEmployee_(employees, recordId, department, employeeName, biometricNo, rawDesignation) {
+function findVerifiedEmployee_(employees, recordId, employeeName, biometricNo, rawDesignation) {
   var idTarget = recordId.toLowerCase();
-  var dTarget = department.toLowerCase();
   var nTarget = employeeName.toLowerCase();
   var bTarget = biometricNo.toLowerCase();
   var desigTarget = rawDesignation.toLowerCase();
@@ -764,7 +763,6 @@ function findVerifiedEmployee_(employees, recordId, department, employeeName, bi
     var e = employees[i];
     if (e.employeeRecordId.toLowerCase() !== idTarget) continue;
     if (
-      e.department.toLowerCase() === dTarget &&
       e.employeeName.toLowerCase() === nTarget &&
       e.biometricNo.toLowerCase() === bTarget &&
       e.rawDesignation.toLowerCase() === desigTarget
