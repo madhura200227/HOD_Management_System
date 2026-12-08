@@ -1,0 +1,88 @@
+# Google Sheets Admin Structure & Maintenance Guide
+
+This workbook uses six structured tabs alongside your original `Form responses 1` tab. `Form responses 1` is **read-only source data** for syncing `Employee_Master` and is never modified or overwritten by the web app.
+
+---
+
+## 1. `Config`
+Editable system-wide rules (changes take effect immediately after clicking **SP College Admin -> Refresh Web App Cache**, or automatically within 5 minutes).
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `INSTITUTION_NAME_EN` | `Shikshana Prasaraka Mandali's Sir Parashurambhau College, Pune (Empowered Autonomous)` | English header |
+| `INSTITUTION_NAME_MR` | `शिक्षण प्रसारक मंडळीचे सर परशुरामभाऊ महाविद्यालय, पुणे (अधिकारप्रदत्त स्वायत्त)` | Marathi header |
+| `APP_TITLE_EN` | `Employee Work Distribution Management System` | English app subtitle |
+| `APP_TITLE_MR` | `कर्मचारी कार्य वाटप व्यवस्थापन प्रणाली` | Marathi app subtitle |
+| `SOURCE_RESPONSES_SHEET` | `Form responses 1` | Source sheet read by `syncEmployeesMenuAction` |
+| `MAX_HOURS_PER_ACTIVITY` | `48` | Max allowed hours in any single activity box |
+| `MAX_TOTAL_HOURS` | `120` | Max allowed sum of all activity hours |
+| `MIN_TOTAL_HOURS` | `0.5` | Minimum total hours required to submit |
+| `ALLOW_ZERO_ACTIVITY_HOURS` | `TRUE` | Allows `0` on activities not performed by that staff member |
+| `DUPLICATE_CHECK_MODE` | `PER_PERIOD` | `PER_PERIOD` blocks duplicate `(Biometric + Employee + Dept + Period)`; `NONE` disables period check |
+| `DEFAULT_WORK_PERIOD` | `Weekly / Regular Cycle` | Default selected period |
+| `RECENT_SUBMISSIONS_LIMIT` | `25` | Max rows returned to the Recent Submissions table |
+
+---
+
+## 2. `HOD_Department_Map`
+Maps every HOD / Authority to one or more canonical departments.
+
+| Column | Purpose |
+| --- | --- |
+| `Mapping_ID` | Unique ID (`HOD-001`, etc.) |
+| `Sr_No` | Reference number from HOD PDF |
+| `HOD_Name` | Displayed in the HOD dropdown |
+| `HOD_Role_Designation` | Role/title (e.g., `HOD`, `Rector`, `C.O.E`, `Vice Principal, Science Faculty & HOD`) |
+| `Department_Name` | Canonical English department name |
+| `Department_Name_MR` | Marathi department label shown when Marathi UI is active |
+| `Sheet_Department_Aliases` | Comma-separated raw spellings in `Form responses 1` (e.g., `Commerce,COMMERCE` or `Girls Hostel,Hostel Girls,Hostel`) |
+| `Authority_Group` | Grouping tag |
+| `Is_Active` | `TRUE` or `FALSE` |
+
+> **Admin Tip:** For non-academic sections (`Library`, `Accounts`, `Administration Office`, `Principal Office`, `Vocational`, `Civil Service`, `Vice Principal Jr College office`), you can replace the placeholder `Section Head - ...` name directly in `HOD_Name` and refresh cache.
+
+---
+
+## 3. `Employee_Master`
+Generated dynamically from `Form responses 1` via **SP College Admin -> Sync Employees from Form Responses**. Admins can also add/edit rows directly here.
+
+| Column | Purpose |
+| --- | --- |
+| `Employee_Record_ID` | Unique employee row key (`EMP-001`, etc.) |
+| `Employee_Name` | Full employee name |
+| `Department` | Canonical department matching `HOD_Department_Map.Department_Name` |
+| `Raw_Sheet_Department` | Original department string from `Form responses 1` |
+| `Biometric_No` | Biometric / employee number (stored as text) |
+| `Raw_Designation` | Original designation (`Peon`, `Junior Clerk`, `Lab Attendant`, `Lab Assistant`, `Library Attendant`, etc.) |
+| `Work_Category` | One of the 6 PDF categories (`Office Peon`, `Lab Attendant`, `Lab Assistant`, `Library Attendant`, `Library Clerk`, `Office Clerk`) or `Other (Not Mapped)` |
+| `Employment_Type` | `Permanent (Grant)`, `Permanent (NG)`, `Temporary`, `Consolidated` |
+| `Gender` | Gender (if recorded) |
+| `Email` | Email from source form |
+| `Source_Row` | Original row number in `Form responses 1` |
+| `Is_Active` | `TRUE` to show in dropdowns; `FALSE` to hide superseded/duplicate/retired entries |
+| `Notes` | Audit notes (e.g., deduplication / superseded Nov 2026 test-entry notes) |
+
+---
+
+## 4. `Work_Activities`
+Holds all bilingual activity items from the Work Distribution PDF.
+
+| Column | Purpose |
+| --- | --- |
+| `Activity_ID` | Unique activity code (`OP-01`, `LA-01`, `LS-01`, `LIBA-01`, `LIBC-01`, `OC-01`, etc.) |
+| `Work_Category` | Must match `Employee_Master.Work_Category` |
+| `Work_Category_MR` | Marathi category title |
+| `Section_Type` | `Regular` or `Sessional` |
+| `Section_Label_EN` / `Section_Label_MR` | Section headers displayed above grouped activities |
+| `Display_Order` | Numeric sort order |
+| `Activity_EN` / `Activity_MR` | Bilingual activity description |
+| `Session_Ref` | PDF reference (`Session 1`..`Session 6`) |
+| `Is_Active` | `TRUE` or `FALSE` |
+
+---
+
+## 5. `Work_Submissions` (Append-Only)
+Stores one master row per submission with server-calculated totals (`Regular_Hours_Total`, `Sessional_Hours_Total`, `Total_Working_Hours`), readable `Activity_Breakdown_Text`, machine-readable `Activity_Breakdown_JSON`, and `Status` (`SUBMITTED`). Set `Status` to `VOID` if an admin ever needs to allow a corrected re-submission for the same period without deleting history.
+
+## 6. `Submission_Activity_Details` (Append-Only)
+Stores one row per `(Submission_ID, Activity_ID)` for effortless pivot tables, department workload charts, and Excel/Sheets filtering.
