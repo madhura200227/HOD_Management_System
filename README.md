@@ -48,14 +48,18 @@ HOD_Management_System/
    - Required fields, finite non-negative numeric checks, configurable per-activity and total hour limits (`Config` tab), server-side verification against `HOD_Department_Map`, `Employee_Master`, and `Work_Activities`, `LockService` concurrency protection, and duplicate-submission prevention per `(Biometric, Employee, Department, Work Period)`.
 6. **Append-Only Historical Storage & Audit Log**
    - Appends every submission to `Work_Submissions` (summary + JSON/text breakdown) and `Submission_Activity_Details` (normalized per-activity rows). Never overwrites existing records or `Form responses 1`.
+7. **PDF Report & Excel (`.xlsx`) Export**
+   - After submitting a complete form, displays an official bilingual report with **Download PDF Report**, **Print / Save PDF** (native Devanagari support), and **Download Excel (`.xlsx`)** buttons.
+   - Includes **Export All to Excel (`.xlsx`)** in the committed history panel to export `Work_Submissions` and `Activity_Details` directly as a multi-sheet `.xlsx` workbook.
 
 ---
 
 ## Setup & Deployment Instructions
 
-### Step 1: Open Your Google Sheet & Apps Script Editor
-1. Open your Google Spreadsheet:
-   `https://docs.google.com/spreadsheets/d/1b6vZ63VFrO3IM8wVk3Iq5OIKiKtSjcLDoitFBc3O9os/edit`
+### Step 1: Open Your Test Google Sheet & Apps Script Editor
+1. Open the **Test Sheet** Google Spreadsheet:
+   `https://docs.google.com/spreadsheets/d/1oWtGmFqAMnUj6vnluD0GlavsOHEog6erT231p5nrmcg/edit`
+   *(Production master responses sheet: `1b6vZ63VFrO3IM8wVk3Iq5OIKiKtSjcLDoitFBc3O9os`)*
 2. Click **Extensions -> Apps Script** (this creates a container-bound Apps Script project linked directly to the workbook).
 3. In Apps Script Project Settings (gear icon), check **"Show 'appsscript.json' manifest file in editor"**.
 
@@ -70,7 +74,7 @@ Create/replace the following files in the Apps Script editor using the exact nam
 
 *(Alternative: use `clasp push` if you have Google `clasp` CLI configured.)*
 
-> **Standalone Deployment Note:** If you deploy Apps Script standalone (not bound to the spreadsheet), run `setTargetSpreadsheetId('1b6vZ63VFrO3IM8wVk3Iq5OIKiKtSjcLDoitFBc3O9os')` once from the Apps Script editor.
+> **Standalone Deployment Note:** If you deploy Apps Script standalone (not bound to the spreadsheet), it defaults to Test Sheet `1oWtGmFqAMnUj6vnluD0GlavsOHEog6erT231p5nrmcg`, or you can call `setTargetSpreadsheetId('<SPREADSHEET_ID>')` once from the Apps Script editor.
 
 ### Step 3: Initialize the Admin Google Sheets Tabs
 1. In the Apps Script editor, select **`setupSpreadsheet`** from the function dropdown and click **Run** (or reload your Google Sheet and click **SP College Admin -> Initialize / Verify All Sheets**).

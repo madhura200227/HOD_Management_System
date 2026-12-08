@@ -653,9 +653,79 @@
     background: #f3f4f6;
   }
 
+  .btn-excel {
+    padding: 10px 18px;
+    border-radius: var(--radius-md);
+    font-size: 0.92rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: #166534;
+    color: #ffffff;
+    border: 1px solid #14532d;
+    transition: background 0.15s ease, opacity 0.15s ease;
+  }
+
+  .btn-excel:hover:not(:disabled) {
+    background: #14532d;
+  }
+
+  .btn-excel:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
   .btn-sm {
     padding: 6px 12px;
     font-size: 0.82rem;
+  }
+
+  .report-banner {
+    border-bottom: 2px solid var(--maroon-700);
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .report-banner h3 {
+    margin: 0;
+    color: var(--maroon-900);
+    font-size: 1.05rem;
+  }
+
+  .report-banner p {
+    margin: 2px 0 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+  }
+
+  .report-signatures {
+    margin-top: 28px;
+    padding-top: 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+
+  .sig-box {
+    text-align: center;
+    padding-top: 28px;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+  }
+
+  .sig-rule {
+    border-top: 1px solid #4b5563;
+    width: 72%;
+    margin: 0 auto 6px;
   }
 
   /* Status Banners */

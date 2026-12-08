@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,10 +9,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap"
-    rel="stylesheet"
-  />
+    rel="stylesheet" />
   <?!= include('Stylesheet'); ?>
 </head>
+
 <body>
   <div class="app-shell">
     <!-- Institutional Header -->
@@ -34,32 +35,15 @@
 
         <div class="header-controls">
           <div class="lang-switch" role="group" aria-label="Language switcher">
-            <button
-              type="button"
-              id="langBtnEn"
-              class="lang-btn active"
-              data-lang="en"
-              onclick="setLanguage('en')"
-            >
+            <button type="button" id="langBtnEn" class="lang-btn active" data-lang="en" onclick="setLanguage('en')">
               English
             </button>
-            <button
-              type="button"
-              id="langBtnMr"
-              class="lang-btn"
-              data-lang="mr"
-              onclick="setLanguage('mr')"
-            >
+            <button type="button" id="langBtnMr" class="lang-btn" data-lang="mr" onclick="setLanguage('mr')">
               मराठी
             </button>
           </div>
-          <button
-            type="button"
-            id="refreshDataBtn"
-            class="btn-outline-light"
-            onclick="loadInitialData(true)"
-            title="Reload latest sheet data"
-          >
+          <button type="button" id="refreshDataBtn" class="btn-outline-light" onclick="loadInitialData(true)"
+            title="Reload latest sheet data">
             <span data-i18n="refreshBtn">Refresh Data</span>
           </button>
         </div>
@@ -83,19 +67,27 @@
         <button type="button" class="alert-close" onclick="hideAlert()" aria-label="Close alert">&times;</button>
       </div>
 
-      <!-- Success Receipt Panel -->
+      <!-- Success Receipt & PDF Report Panel -->
       <section id="receiptSection" class="card receipt-card hidden" aria-live="polite">
         <div class="card-header receipt-header">
           <div>
-            <span class="badge badge-success" data-i18n="savedBadge">Saved to Google Sheets</span>
-            <h2 data-i18n="receiptTitle">Work Distribution Receipt</h2>
+            <span class="badge badge-success" data-i18n="savedBadge">Committed to Google Sheets</span>
+            <h2 data-i18n="receiptTitle">Official Work Distribution Report</h2>
           </div>
           <div class="receipt-actions">
+            <button type="button" id="downloadPdfBtn" class="btn-secondary" onclick="downloadSubmissionPdf()"
+              data-i18n="downloadPdfBtn">
+              Download PDF Report
+            </button>
             <button type="button" class="btn-secondary" onclick="window.print()" data-i18n="printReceiptBtn">
-              Print Receipt
+              Print / Save PDF
+            </button>
+            <button type="button" id="downloadExcelBtn" class="btn-excel" onclick="downloadSubmissionExcel()"
+              data-i18n="downloadExcelBtn">
+              Download Excel (.xlsx)
             </button>
             <button type="button" class="btn-primary" onclick="prepareNextEmployee()" data-i18n="nextEmployeeBtn">
-              Next Employee in Same Dept
+              Next Employee
             </button>
           </div>
         </div>
@@ -112,7 +104,8 @@
               <div>
                 <h2 data-i18n="step1Title">HOD, Department &amp; Employee Selection</h2>
                 <p class="card-desc" data-i18n="step1Desc">
-                  Select HOD and Department, and choose any employee from the shared directory to auto-fill Biometric Number and Designation.
+                  Select HOD and Department, and choose any employee from the shared directory to auto-fill Biometric
+                  Number and Designation.
                 </p>
               </div>
             </div>
@@ -200,13 +193,8 @@
                     <option value="Annual / Full Year (2026-27)">Annual / Full Year (2026-27) (वार्षिक)</option>
                     <option value="CUSTOM">Custom Period / Month (इतर कालावधी)...</option>
                   </select>
-                  <input
-                    type="text"
-                    id="customPeriodInput"
-                    class="hidden"
-                    maxlength="80"
-                    placeholder="e.g., Dec 2026 - Week 2"
-                  />
+                  <input type="text" id="customPeriodInput" class="hidden" maxlength="80"
+                    placeholder="e.g., Dec 2026 - Week 2" />
                 </div>
                 <small class="field-hint" data-i18n="periodHint">
                   Prevents accidental duplicate submissions for the same employee &amp; period.
@@ -276,40 +264,18 @@
               <div class="totals-grid">
                 <div id="regularSubtotalItem" class="total-card hidden">
                   <span class="total-label" data-i18n="regularSubtotalLabel">Regular / Weekly Subtotal</span>
-                  <input
-                    type="text"
-                    id="regularSubtotalDisplay"
-                    class="total-readonly"
-                    value="0.00 hrs"
-                    readonly
-                    tabindex="-1"
-                    aria-label="Regular hours subtotal"
-                  />
+                  <input type="text" id="regularSubtotalDisplay" class="total-readonly" value="0.00 hrs" readonly
+                    tabindex="-1" aria-label="Regular hours subtotal" />
                 </div>
                 <div id="sessionalSubtotalItem" class="total-card hidden">
                   <span class="total-label" data-i18n="sessionalSubtotalLabel">Sessional / Annual Subtotal</span>
-                  <input
-                    type="text"
-                    id="sessionalSubtotalDisplay"
-                    class="total-readonly"
-                    value="0.00 hrs"
-                    readonly
-                    tabindex="-1"
-                    aria-label="Sessional hours subtotal"
-                  />
+                  <input type="text" id="sessionalSubtotalDisplay" class="total-readonly" value="0.00 hrs" readonly
+                    tabindex="-1" aria-label="Sessional hours subtotal" />
                 </div>
                 <div class="total-card total-card-grand">
                   <span class="total-label" data-i18n="grandTotalLabel">Total Working Hours (Auto-Calculated)</span>
-                  <input
-                    type="text"
-                    id="totalHoursDisplay"
-                    class="total-readonly grand"
-                    value="0.00 hrs"
-                    readonly
-                    tabindex="-1"
-                    aria-live="polite"
-                    aria-label="Total working hours"
-                  />
+                  <input type="text" id="totalHoursDisplay" class="total-readonly grand" value="0.00 hrs" readonly
+                    tabindex="-1" aria-live="polite" aria-label="Total working hours" />
                 </div>
               </div>
               <div class="hours-meter-wrap">
@@ -330,7 +296,8 @@
               <div>
                 <h2 data-i18n="step3Title">Verification &amp; Submission</h2>
                 <p class="card-desc" data-i18n="step3Desc">
-                  Review all hours carefully. Every submission is permanently appended with timestamp and server-verified totals.
+                  Review all hours carefully. Every submission is permanently appended with timestamp and
+                  server-verified totals.
                 </p>
               </div>
             </div>
@@ -339,19 +306,16 @@
           <div class="card-body">
             <div class="form-field">
               <label for="remarksInput" data-i18n="remarksLabel">Additional Remarks / Special Duties (Optional)</label>
-              <textarea
-                id="remarksInput"
-                rows="2"
-                maxlength="500"
-                placeholder="Optional notes regarding workload or special duties..."
-              ></textarea>
+              <textarea id="remarksInput" rows="2" maxlength="500"
+                placeholder="Optional notes regarding workload or special duties..."></textarea>
             </div>
 
             <div class="declaration-box">
               <label class="checkbox-label" for="declarationCheck">
                 <input type="checkbox" id="declarationCheck" />
                 <span data-i18n="declarationText">
-                  I verify that the selected employee details and assigned working hours are accurate and approved for official records.
+                  I verify that the selected employee details and assigned working hours are accurate and approved for
+                  official records.
                 </span>
               </label>
               <small class="field-error" id="err-confirmedDeclaration"></small>
@@ -387,6 +351,10 @@
             <button type="button" class="btn-secondary btn-sm" onclick="refreshHistory()" data-i18n="reloadHistoryBtn">
               Reload
             </button>
+            <button type="button" id="exportAllExcelBtn" class="btn-excel btn-sm" onclick="downloadAllCommittedExcel()"
+              data-i18n="exportAllExcelBtn">
+              Export All to Excel (.xlsx)
+            </button>
           </div>
         </div>
         <div class="card-body table-wrap">
@@ -421,4 +389,5 @@
 
   <?!= include('JavaScript'); ?>
 </body>
+
 </html>

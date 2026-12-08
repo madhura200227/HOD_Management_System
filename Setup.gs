@@ -29,8 +29,23 @@ function onOpen() {
     .createMenu('SP College Admin')
     .addItem('Initialize / Verify All Sheets', 'setupSpreadsheet')
     .addItem('Sync Employees from Form Responses', 'syncEmployeesMenuAction')
+    .addItem('Reset HOD Map to Latest PDF List', 'syncHodMapMenuAction')
     .addItem('Refresh Web App Cache', 'invalidateAppCacheMenuAction')
     .addToUi();
+}
+
+/**
+ * Menu wrapper for resetting HOD_Department_Map to the current seed list.
+ */
+function syncHodMapMenuAction() {
+  var ss = getWorkbook_();
+  var sheet = ensureHodMapSheet_(ss, true);
+  invalidateAppCache();
+  SpreadsheetApp.getActiveSpreadsheet().toast(
+    'Updated HOD_Department_Map (' + (sheet.getLastRow() - 1) + ' entries).',
+    'HOD Map Updated',
+    5
+  );
 }
 
 /**
@@ -162,7 +177,7 @@ function ensureConfigSheet_(ss) {
  * plus administrative/section tabs present in the employee sheet.
  * @private
  */
-function ensureHodMapSheet_(ss) {
+function ensureHodMapSheet_(ss, forceReset) {
   var headers = [
     'Mapping_ID',
     'Sr_No',
@@ -175,8 +190,27 @@ function ensureHodMapSheet_(ss) {
     'Is_Active'
   ];
   var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.HOD_MAP, headers, '#7A1C24');
-  if (sheet.getLastRow() > 1) return sheet;
+  if (sheet.getLastRow() > 1 && !forceReset) {
+    // Deactivate removed non-HOD leadership roles if present from an earlier initialization
+    var removedIds = { 'HOD-008': true, 'HOD-009': true, 'HOD-010': true, 'HOD-011': true, 'HOD-012': true };
+    var existing = sheet.getDataRange().getValues();
+    var changed = false;
+    for (var i = 1; i < existing.length; i++) {
+      var id = normalizeSpaces_(existing[i][0]);
+      if (removedIds[id] && String(existing[i][8] || '').toUpperCase() !== 'FALSE') {
+        existing[i][8] = 'FALSE';
+        changed = true;
+      }
+    }
+    if (changed) {
+      sheet.getRange(1, 1, existing.length, headers.length).setValues(existing);
+    }
+    return sheet;
+  }
 
+  if (forceReset && sheet.getLastRow() > 1) {
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).clearContent();
+  }
   var rows = getHodSeedData_();
   sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
   sheet.autoResizeColumns(1, headers.length);
@@ -521,11 +555,6 @@ function getHodSeedData_() {
     ['HOD-005', '1', 'Dr. Ramdas Kolekar', 'Vice Principal, Arts Faculty & HOD', 'Vice Principal Arts office', 'उपप्राचार्य कार्यालय (कला)', 'Vice Principal Arts office', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-006', '2', 'Prof. Dr. Pravin Mhaske', 'Vice Principal, Science Faculty & HOD', 'Electronics', 'इलेक्ट्रॉनिक्स', 'Electronics', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-007', '2', 'Prof. Dr. Pravin Mhaske', 'Vice Principal, Science Faculty & HOD', 'Vice Principal Science office', 'उपप्राचार्य कार्यालय (विज्ञान)', 'Vice Principal Science office', 'Vice Principal & HOD', 'TRUE'],
-    ['HOD-008', '3', 'Dr. Mrunal Risbud', 'Vice Principal, Commerce Faculty', 'Vice Principal Commerce office', 'उपप्राचार्य कार्यालय (वाणिज्य)', 'Vice Principal Commerce office', 'Vice Principal', 'TRUE'],
-    ['HOD-009', '4', 'Dr. Madhuri Deshpande', 'Vice Principal, Non-Grant', 'Vice Principal Non-Grant office', 'उपप्राचार्य कार्यालय (विनाअनुदानित)', 'Vice Principal Non-Grant office', 'Vice Principal', 'TRUE'],
-    ['HOD-010', '5', 'Dr. D. B. Pawar', 'Management Council Member', 'Management Council', 'व्यवस्थापन परिषद', 'Management Council', 'Governance', 'TRUE'],
-    ['HOD-011', '6', 'Dr. Nilesh Wagholikar', 'IQAC Coordinator', 'IQAC', 'अंतर्गत गुणवत्ता हमी कक्ष (IQAC)', 'IQAC', 'Quality Assurance', 'TRUE'],
-    ['HOD-012', '7', 'Prof. Dr. Nitin Pagar', 'C.O.E', 'Examination', 'परीक्षा विभाग', 'Examination', 'Examination', 'TRUE'],
 
     // Department HODs (PDF Pages 1-2, Sr. No 1-22)
     ['HOD-013', 'HOD-1', 'Prof. Dr. Vidya Avachat', 'HOD', 'Sociology', 'समाजशास्त्र', 'Sociology', 'HOD', 'TRUE'],
