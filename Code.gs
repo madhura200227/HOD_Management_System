@@ -198,8 +198,8 @@ function submitWorkDistribution(payload) {
     var employees = readEmployeesDirect_(ss);
     var activitiesByCategory = readActivitiesDirect_(ss);
 
-    var maxPerActivity = parsePositiveNumber_(config.MAX_HOURS_PER_ACTIVITY, 48);
-    var maxTotalHours = parsePositiveNumber_(config.MAX_TOTAL_HOURS, 120);
+    var maxWeeklyHours = parsePositiveNumber_(config.MAX_WEEKLY_HOURS, 100);
+    var maxSessionalHours = parseNonNegativeNumber_(config.MAX_SESSIONAL_HOURS, 0); // 0 = no limit
     var minTotalHours = parsePositiveNumber_(config.MIN_TOTAL_HOURS, 0.5);
     var allowZeroActivity = String(config.ALLOW_ZERO_ACTIVITY_HOURS || 'TRUE').toUpperCase() === 'TRUE';
     var duplicateMode = String(config.DUPLICATE_CHECK_MODE || 'PER_PERIOD').toUpperCase();
@@ -210,7 +210,9 @@ function submitWorkDistribution(payload) {
     var employeeName = normalizeSpaces_(payload.employeeName);
     var biometricNo = normalizeSpaces_(payload.biometricNo);
     var rawDesignation = normalizeSpaces_(payload.rawDesignation);
-    var workPeriod = normalizeSpaces_(payload.workPeriod);
+    var inTime = formatTimeDisplay_(payload.inTime);
+    var outTime = formatTimeDisplay_(payload.outTime);
+    var workPeriod = normalizeSpaces_(payload.workPeriod) || normalizeSpaces_(config.DEFAULT_WORK_PERIOD) || 'Weekly / Regular Cycle';
     var remarks = normalizeSpaces_(payload.remarks).slice(0, 500);
     var languageUsed = payload.language === 'mr' ? 'Marathi' : 'English';
     var confirmedDeclaration = payload.confirmedDeclaration === true;
@@ -221,7 +223,8 @@ function submitWorkDistribution(payload) {
     if (!employeeRecordId || !employeeName) fieldErrors.employeeName = 'Employee selection is required / कर्मचाऱ्याची निवड आवश्यक आहे.';
     if (!biometricNo) fieldErrors.biometricNo = 'Biometric Number is required / बायोमेट्रिक क्रमांक आवश्यक आहे.';
     if (!rawDesignation) fieldErrors.rawDesignation = 'Designation is required / पदनाम आवश्यक आहे.';
-    if (!workPeriod) fieldErrors.workPeriod = 'Work Period / Cycle is required / कामाचा कालावधी आवश्यक आहे.';
+    if (!inTime) fieldErrors.inTime = 'Valid In Time is required / कामावर येण्याची वैध वेळ आवश्यक आहे.';
+    if (!outTime) fieldErrors.outTime = 'Valid Out Time is required / कामावरून जाण्याची वैध वेळ आवश्यक आहे.';
     if (!confirmedDeclaration) {
       fieldErrors.confirmedDeclaration = 'Please confirm the verification checkbox / कृपया पडताळणी संमती तपासा.';
     }
@@ -325,9 +328,14 @@ function submitWorkDistribution(payload) {
         activityErrors[act.activityId] = 'Negative hours are not allowed / ऋण तास अनुमत नाहीत.';
         continue;
       }
-      if (numVal > maxPerActivity) {
+      if (act.sectionType !== 'Sessional' && numVal > maxWeeklyHours) {
         activityErrors[act.activityId] =
-          'Exceeds maximum allowed per activity (' + maxPerActivity + ' hrs) / कमाल मर्यादेपेक्षा (' + maxPerActivity + ' तास) जास्त आहे.';
+          'Exceeds maximum allowed weekly hours (' + maxWeeklyHours + ' hrs) / साप्ताहिक कमाल मर्यादेपेक्षा (' + maxWeeklyHours + ' तास) जास्त आहे.';
+        continue;
+      }
+      if (act.sectionType === 'Sessional' && maxSessionalHours > 0 && numVal > maxSessionalHours) {
+        activityErrors[act.activityId] =
+          'Exceeds maximum allowed sessional hours (' + maxSessionalHours + ' hrs) / सत्रनिहाय मर्यादेपेक्षा (' + maxSessionalHours + ' तास) जास्त आहे.';
         continue;
       }
       if (!allowZeroActivity && numVal === 0) {
@@ -369,11 +377,18 @@ function submitWorkDistribution(payload) {
         'एकूण कामाचे तास किमान ' + minTotalHours + ' तास असणे आवश्यक आहे.'
       );
     }
-    if (totalWorkingHours > maxTotalHours) {
+    if (regularHoursTotal > maxWeeklyHours) {
       return buildValidationError_(
-        'MAX_TOTAL_EXCEEDED',
-        'Total working hours (' + totalWorkingHours + ') exceed the configured maximum limit of ' + maxTotalHours + ' hours.',
-        'एकूण कामाचे तास (' + totalWorkingHours + ') निर्धारित कमाल मर्यादेपेक्षा (' + maxTotalHours + ' तास) जास्त आहेत.'
+        'MAX_WEEKLY_EXCEEDED',
+        'Total weekly/regular hours (' + regularHoursTotal + ') exceed the configured maximum limit of ' + maxWeeklyHours + ' hours.',
+        'एकूण साप्ताहिक / नियमित कामाचे तास (' + regularHoursTotal + ') निर्धारित कमाल मर्यादेपेक्षा (' + maxWeeklyHours + ' तास) जास्त आहेत.'
+      );
+    }
+    if (maxSessionalHours > 0 && sessionalHoursTotal > maxSessionalHours) {
+      return buildValidationError_(
+        'MAX_SESSIONAL_EXCEEDED',
+        'Total sessional hours (' + sessionalHoursTotal + ') exceed the configured limit of ' + maxSessionalHours + ' hours.',
+        'एकूण सत्रनिहाय तास (' + sessionalHoursTotal + ') निर्धारित मर्यादेपेक्षा (' + maxSessionalHours + ' तास) जास्त आहेत.'
       );
     }
 
@@ -446,7 +461,9 @@ function submitWorkDistribution(payload) {
       remarks,
       languageUsed,
       submittedByUser,
-      'SUBMITTED'
+      'SUBMITTED',
+      inTime,
+      outTime
     ];
 
     var nextSubRow = subSheet.getLastRow() + 1;
@@ -471,7 +488,9 @@ function submitWorkDistribution(payload) {
         item.activityId,
         item.activityEn,
         item.activityMr,
-        item.hours
+        item.hours,
+        inTime,
+        outTime
       ]);
     }
     if (detailRows.length > 0) {
@@ -494,6 +513,8 @@ function submitWorkDistribution(payload) {
         biometricNo: empMatch.biometricNo,
         rawDesignation: empMatch.rawDesignation,
         workCategory: workCategory,
+        inTime: inTime,
+        outTime: outTime,
         regularHoursTotal: regularHoursTotal,
         sessionalHoursTotal: sessionalHoursTotal,
         totalWorkingHours: totalWorkingHours,
@@ -624,9 +645,15 @@ function readEmployeesDirect_(ss) {
   if (!sheet || sheet.getLastRow() <= 1) return list;
 
   var values = sheet.getDataRange().getValues();
+  var headers = values[0].map(function(h) { return normalizeSpaces_(h); });
+  var inTimeIdx = headers.indexOf('In_Time');
+  var outTimeIdx = headers.indexOf('Out_Time');
+  var isActiveIdx = headers.indexOf('Is_Active');
+  if (isActiveIdx === -1) isActiveIdx = 11;
+
   for (var i = 1; i < values.length; i++) {
     var row = values[i];
-    var isActive = String(row[11] || 'TRUE').trim().toUpperCase() !== 'FALSE';
+    var isActive = String(row[isActiveIdx] || 'TRUE').trim().toUpperCase() !== 'FALSE';
     if (!isActive) continue;
 
     var empName = normalizeSpaces_(row[1]);
@@ -645,7 +672,9 @@ function readEmployeesDirect_(ss) {
       rawDesignation: rawDesig,
       workCategory: workCategory,
       employmentType: normalizeSpaces_(row[7]),
-      gender: normalizeSpaces_(row[8])
+      gender: normalizeSpaces_(row[8]),
+      inTime: inTimeIdx >= 0 ? normalizeSpaces_(row[inTimeIdx]) : '',
+      outTime: outTimeIdx >= 0 ? normalizeSpaces_(row[outTimeIdx]) : ''
     });
   }
 
@@ -734,7 +763,9 @@ function readRecentSubmissions_(ss, departmentFilter, limit) {
       regularHoursTotal: Number(row[11] || 0),
       sessionalHoursTotal: Number(row[12] || 0),
       totalWorkingHours: Number(row[13] || 0),
-      status: normalizeSpaces_(row[19]) || 'SUBMITTED'
+      status: normalizeSpaces_(row[19]) || 'SUBMITTED',
+      inTime: normalizeSpaces_(row[20]),
+      outTime: normalizeSpaces_(row[21])
     });
 
     if (out.length >= limit) break;
@@ -870,6 +901,44 @@ function parsePositiveNumber_(val, fallback) {
 /**
  * @private
  */
+function parseNonNegativeNumber_(val, fallback) {
+  if (val === '' || val === null || typeof val === 'undefined') return fallback;
+  var n = Number(val);
+  return !isNaN(n) && isFinite(n) && n >= 0 ? n : fallback;
+}
+
+/**
+ * Parses HH:mm or hh:mm AM/PM into clean display format (e.g. "10:00 AM", "05:30 PM").
+ * Returns empty string if invalid.
+ * @private
+ */
+function formatTimeDisplay_(val) {
+  var s = normalizeSpaces_(val);
+  if (!s) return '';
+  var m12 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+  if (m12) {
+    var h12 = parseInt(m12[1], 10);
+    var mins12 = m12[2];
+    var mer = m12[3].toUpperCase();
+    if (h12 < 1 || h12 > 12 || parseInt(mins12, 10) > 59) return '';
+    return String(h12).padStart(2, '0') + ':' + mins12 + ' ' + mer;
+  }
+  var m24 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (m24) {
+    var h24 = parseInt(m24[1], 10);
+    var mins24 = m24[2];
+    if (h24 < 0 || h24 > 23 || parseInt(mins24, 10) > 59) return '';
+    var suffix = h24 >= 12 ? 'PM' : 'AM';
+    var dispH = h24 % 12;
+    if (dispH === 0) dispH = 12;
+    return String(dispH).padStart(2, '0') + ':' + mins24 + ' ' + suffix;
+  }
+  return '';
+}
+
+/**
+ * @private
+ */
 function getSafeActiveUserEmail_() {
   try {
     return Session.getActiveUser().getEmail() || '';
@@ -950,6 +1019,8 @@ function exportSubmissionExcel(submissionId) {
       ['Biometric Number', sub.biometricNo],
       ['Designation', sub.rawDesignation],
       ['Work Category', sub.workCategory],
+      ['In Time', sub.inTime || '-'],
+      ['Out Time', sub.outTime || '-'],
       ['Regular / Weekly Hours Total', sub.regularHoursTotal],
       ['Sessional / Annual Hours Total', sub.sessionalHoursTotal],
       ['Total Working Hours', sub.totalWorkingHours],
@@ -1060,8 +1131,8 @@ function exportAllCommittedExcel(departmentFilter) {
     var fileName = 'SP_College_Work_Distribution_' + stamp + '.xlsx';
     var xlsxBlob = buildXlsxBlob_(
       [
-        { name: 'Work_Submissions', rows: filteredSubs, colWidths: [24, 20, 24, 26, 24, 24, 16, 28, 16, 18, 18, 16, 16, 16, 48, 36, 28, 12, 26, 12] },
-        { name: 'Activity_Details', rows: filteredDetails, colWidths: [26, 24, 20, 24, 26, 24, 28, 16, 18, 18, 14, 14, 42, 42, 12] }
+        { name: 'Work_Submissions', rows: filteredSubs, colWidths: [24, 20, 24, 26, 24, 24, 16, 28, 16, 18, 18, 16, 16, 16, 48, 36, 28, 12, 26, 12, 14, 14] },
+        { name: 'Activity_Details', rows: filteredDetails, colWidths: [26, 24, 20, 24, 26, 24, 28, 16, 18, 18, 14, 14, 42, 42, 12, 14, 14] }
       ],
       fileName
     );
@@ -1129,6 +1200,8 @@ function findSubmissionById_(ss, submissionId) {
       languageUsed: normalizeSpaces_(row[17]),
       submittedByUser: normalizeSpaces_(row[18]),
       status: normalizeSpaces_(row[19]) || 'SUBMITTED',
+      inTime: normalizeSpaces_(row[20]),
+      outTime: normalizeSpaces_(row[21]),
       breakdown: breakdown
     };
   }
@@ -1180,7 +1253,8 @@ function buildSubmissionReportHtml_(sub) {
     '<tr><td class="lbl">HOD / Authority</td><td>' + escapeHtml_(sub.hodName) + '</td><td class="lbl">Department</td><td>' + escapeHtml_(sub.department) + '</td></tr>' +
     '<tr><td class="lbl">Employee Name</td><td>' + escapeHtml_(sub.employeeName) + '</td><td class="lbl">Biometric No</td><td>' + escapeHtml_(sub.biometricNo) + '</td></tr>' +
     '<tr><td class="lbl">Designation</td><td>' + escapeHtml_(sub.rawDesignation) + '</td><td class="lbl">Work Category</td><td>' + escapeHtml_(sub.workCategory) + '</td></tr>' +
-    '<tr><td class="lbl">Work Period</td><td>' + escapeHtml_(sub.workPeriod) + '</td><td class="lbl">Status</td><td>' + escapeHtml_(sub.status) + '</td></tr>' +
+    '<tr><td class="lbl">In Time</td><td>' + escapeHtml_(sub.inTime || '-') + '</td><td class="lbl">Out Time</td><td>' + escapeHtml_(sub.outTime || '-') + '</td></tr>' +
+    '<tr><td class="lbl">Status</td><td colspan="3">' + escapeHtml_(sub.status) + '</td></tr>' +
     '</table>' +
     '<table class="tbl"><thead><tr><th style="width:6%;">#</th><th style="width:14%;">Section</th><th>Work Activity</th><th style="width:14%;text-align:right;">Hours</th></tr></thead><tbody>' +
     rowsHtml +

@@ -103,9 +103,9 @@ Create/replace the following files in the Apps Script editor using the exact nam
 ## Testing Checklist
 
 1. **HOD List & Shared Employee Directory:**
-   - Verify the 5 excluded non-HOD roles (`Vice Principal, Commerce Faculty`, `Vice Principal, Non-Grant`, `Management Council Member`, `IQAC Coordinator`, `C.O.E`) do **not** appear in the HOD dropdown, while `Dr. Mrunal Risbud (Rector)` appears for `Girls Hostel`.
-   - Select `Dr. Ramdas Kolekar` -> verify multiple departments (`Marathi`, `Political Science`, `History`, `German`, `Vice Principal Arts office`) appear.
-   - Verify all active employees appear in the **Employee Name** dropdown regardless of which HOD/Department is selected, and selecting any employee auto-populates **Biometric Number**, **Designation**, **Mapped Work Category**, **Employment Type**, and **Sheet Department**.
+   - Verify `Prof. Dr. Govind Dhulgande`, `Prof. Dr. Ramdas Gadage`, `Prof. Dr. Bharati Balte`, `Prof. Dr. Pravin Ransure (Economics)`, and `Prof. Dr. Nitin Pagar (C.O.E)` appear in the HOD dropdown, while the 4 excluded roles (`Vice Principal, Commerce Faculty`, `Vice Principal, Non-Grant`, `Management Council Member`, `IQAC Coordinator`) do **not**.
+   - Use the **Employee Search Bar** to filter by name, biometric number, designation, or department.
+   - Verify all active employees appear regardless of which HOD/Department is selected, and selecting any employee auto-populates **Biometric Number**, **Designation**, **In Time**, **Out Time**, **Mapped Work Category**, **Employment Type**, and **Sheet Department**.
 2. **Category-Specific Activities (6 Categories):**
    - Select an `Office Peon` (e.g. `ANURADHA ANIL KADAM`) -> verify 4 Office Peon activities appear.
    - Select a `Lab Attendant` -> verify 7 Regular + 4 Sessional/Annual activities appear.
@@ -114,9 +114,10 @@ Create/replace the following files in the Apps Script editor using the exact nam
    - Select a `Library` clerk (e.g. `NIKHIL SUKHDEO SADAKALE`) -> verify 8 Library Clerk activities appear.
    - Select an `Accounts` / `Administration Office` clerk -> verify 5 Office Clerk activities appear.
    - Select `Registrar` or `Estate Officer` -> verify no irrelevant activities appear and the bilingual notice is shown.
-3. **Live Total & Validation:**
+3. **Live Total & Validation (Weekly 100h / Sessional Unlimited):**
    - Enter decimal hours (e.g., `4.5`, `3.5`) -> verify read-only total updates immediately (`8.00 hrs`).
-   - Try entering `-5` or `99` or submitting with `0` total hours -> verify clear error message blocks submission.
+   - Try entering `-5`, `105` on a Weekly activity, or omitting In/Out Time -> verify clear error message blocks submission.
+   - Enter large Sessional hours (e.g., `150` hrs on a `Lab Attendant` sessional duty with valid weekly `<= 100` hrs) -> verify it succeeds (Sessional has no limit).
 4. **Bilingual Switching:**
    - Toggle `English` <-> `मराठी` after entering hours -> verify UI translates cleanly while preserving selections and entered hours.
 5. **Submission, Persistence, PDF Report & Excel Export:**

@@ -283,6 +283,7 @@
   select,
   input[type="text"],
   input[type="number"],
+  input[type="time"],
   textarea {
     width: 100%;
     padding: 10px 12px;
@@ -293,6 +294,35 @@
     color: var(--text-primary);
     background-color: #ffffff;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .search-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    margin-bottom: 4px;
+  }
+
+  .search-input {
+    padding-right: 34px !important;
+    background-color: #f8fafc !important;
+    border-color: #cbd5e1;
+  }
+
+  .search-clear-btn {
+    position: absolute;
+    right: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 6px;
+  }
+
+  .search-clear-btn:hover {
+    color: var(--maroon-700);
   }
 
   select:focus,

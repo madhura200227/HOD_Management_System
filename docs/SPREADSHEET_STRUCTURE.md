@@ -14,8 +14,8 @@ Editable system-wide rules (changes take effect immediately after clicking **SP 
 | `APP_TITLE_EN` | `Employee Work Distribution Management System` | English app subtitle |
 | `APP_TITLE_MR` | `कर्मचारी कार्य वाटप व्यवस्थापन प्रणाली` | Marathi app subtitle |
 | `SOURCE_RESPONSES_SHEET` | `Form responses 1` | Source sheet read by `syncEmployeesMenuAction` |
-| `MAX_HOURS_PER_ACTIVITY` | `48` | Max allowed hours in any single activity box |
-| `MAX_TOTAL_HOURS` | `120` | Max allowed sum of all activity hours |
+| `MAX_WEEKLY_HOURS` | `100` | Max allowed Weekly / Regular hours (per activity & total) |
+| `MAX_SESSIONAL_HOURS` | `0` | Max allowed Sessional / Annual hours (`0` = No limit) |
 | `MIN_TOTAL_HOURS` | `0.5` | Minimum total hours required to submit |
 | `ALLOW_ZERO_ACTIVITY_HOURS` | `TRUE` | Allows `0` on activities not performed by that staff member |
 | `DUPLICATE_CHECK_MODE` | `PER_PERIOD` | `PER_PERIOD` blocks duplicate `(Biometric + Employee + Dept + Period)`; `NONE` disables period check |
@@ -58,6 +58,7 @@ Generated dynamically from `Form responses 1` via **SP College Admin -> Sync Emp
 | `Employment_Type` | `Permanent (Grant)`, `Permanent (NG)`, `Temporary`, `Consolidated` |
 | `Gender` | Gender (if recorded) |
 | `Email` | Email from source form |
+| `In_Time` / `Out_Time` | Duty arrival & departure times from source form (`HH:mm`) |
 | `Source_Row` | Original row number in `Form responses 1` |
 | `Is_Active` | `TRUE` to show in dropdowns; `FALSE` to hide superseded/duplicate/retired entries |
 | `Notes` | Audit notes (e.g., deduplication / superseded Nov 2026 test-entry notes) |
@@ -82,7 +83,7 @@ Holds all bilingual activity items from the Work Distribution PDF.
 ---
 
 ## 5. `Work_Submissions` (Append-Only)
-Stores one master row per submission with server-calculated totals (`Regular_Hours_Total`, `Sessional_Hours_Total`, `Total_Working_Hours`), readable `Activity_Breakdown_Text`, machine-readable `Activity_Breakdown_JSON`, and `Status` (`SUBMITTED`). Set `Status` to `VOID` if an admin ever needs to allow a corrected re-submission for the same period without deleting history.
+Stores one master row per submission with server-calculated totals (`Regular_Hours_Total`, `Sessional_Hours_Total`, `Total_Working_Hours`), `In_Time` and `Out_Time` (cols 21–22), readable `Activity_Breakdown_Text`, machine-readable `Activity_Breakdown_JSON`, and `Status` (`SUBMITTED`). Set `Status` to `VOID` if an admin ever needs to allow a corrected re-submission for the same period without deleting history.
 
 ## 6. `Submission_Activity_Details` (Append-Only)
-Stores one row per `(Submission_ID, Activity_ID)` for effortless pivot tables, department workload charts, and Excel/Sheets filtering.
+Stores one row per `(Submission_ID, Activity_ID)` (including `In_Time` and `Out_Time` in cols 16–17) for effortless pivot tables, department workload charts, and Excel/Sheets filtering.

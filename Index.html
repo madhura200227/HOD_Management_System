@@ -140,12 +140,28 @@
                 <small class="field-error" id="err-department"></small>
               </div>
 
-              <!-- Employee Name -->
+              <!-- Employee Name + Search Bar -->
               <div class="form-field form-field-wide">
                 <label for="employeeSelect">
                   <span data-i18n="empLabel">Employee Name</span>
                   <span class="req">*</span>
                 </label>
+                <div class="search-input-wrap">
+                  <input
+                    type="text"
+                    id="employeeSearchInput"
+                    class="search-input"
+                    autocomplete="off"
+                    placeholder="Search employee by name, biometric no., designation, or department..."
+                  />
+                  <button
+                    type="button"
+                    id="clearEmpSearchBtn"
+                    class="search-clear-btn hidden"
+                    onclick="clearEmployeeSearch()"
+                    aria-label="Clear search"
+                  >&times;</button>
+                </div>
                 <select id="employeeSelect" name="employeeRecordId" required>
                   <option value="">-- Select Employee --</option>
                 </select>
@@ -179,26 +195,38 @@
                 <small class="field-error" id="err-rawDesignation"></small>
               </div>
 
-              <!-- Work Period / Cycle -->
+              <!-- In Time & Out Time -->
               <div class="form-field">
+                <label for="inTimeInput">
+                  <span data-i18n="inTimeLabel">In Time (Arrival)</span>
+                  <span class="req">*</span>
+                </label>
+                <input type="time" id="inTimeInput" name="inTime" required />
+                <small class="field-hint" data-i18n="inTimeHint">e.g. 10:00 AM</small>
+                <small class="field-error" id="err-inTime"></small>
+              </div>
+
+              <div class="form-field">
+                <label for="outTimeInput">
+                  <span data-i18n="outTimeLabel">Out Time (Departure)</span>
+                  <span class="req">*</span>
+                </label>
+                <input type="time" id="outTimeInput" name="outTime" required />
+                <small class="field-hint" data-i18n="outTimeHint">e.g. 05:30 PM</small>
+                <small class="field-error" id="err-outTime"></small>
+              </div>
+
+              <!-- Work Period / Cycle (Hidden per requirements; uses Config default) -->
+              <div class="form-field hidden" aria-hidden="true">
                 <label for="workPeriodSelect">
                   <span data-i18n="periodLabel">Work Distribution Period</span>
-                  <span class="req">*</span>
                 </label>
                 <div class="period-input-group">
                   <select id="workPeriodSelect">
-                    <option value="Weekly / Regular Cycle">Weekly / Regular Cycle (साप्ताहिक / नियमित)</option>
-                    <option value="Academic Term I (2026-27)">Academic Term I (2026-27) (सत्र १)</option>
-                    <option value="Academic Term II (2026-27)">Academic Term II (2026-27) (सत्र २)</option>
-                    <option value="Annual / Full Year (2026-27)">Annual / Full Year (2026-27) (वार्षिक)</option>
-                    <option value="CUSTOM">Custom Period / Month (इतर कालावधी)...</option>
+                    <option value="Weekly / Regular Cycle">Weekly / Regular Cycle</option>
                   </select>
-                  <input type="text" id="customPeriodInput" class="hidden" maxlength="80"
-                    placeholder="e.g., Dec 2026 - Week 2" />
+                  <input type="text" id="customPeriodInput" class="hidden" maxlength="80" />
                 </div>
-                <small class="field-hint" data-i18n="periodHint">
-                  Prevents accidental duplicate submissions for the same employee &amp; period.
-                </small>
                 <small class="field-error" id="err-workPeriod"></small>
               </div>
             </div>
@@ -363,9 +391,9 @@
               <tr>
                 <th data-i18n="thId">Submission ID</th>
                 <th data-i18n="thTime">Timestamp</th>
-                <th data-i18n="thPeriod">Period</th>
                 <th data-i18n="thDept">Department</th>
                 <th data-i18n="thEmp">Employee (Biometric)</th>
+                <th data-i18n="thInOut">In / Out Time</th>
                 <th data-i18n="thDesig">Designation / Category</th>
                 <th data-i18n="thHours">Total Hours</th>
               </tr>

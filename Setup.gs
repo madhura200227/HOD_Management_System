@@ -82,12 +82,11 @@ function setupSpreadsheet() {
   var ss = getWorkbook_();
   ensureConfigSheet_(ss);
   ensureHodMapSheet_(ss);
-  ensureEmployeeMasterSheet_(ss);
+  var empSheet = ensureEmployeeMasterSheet_(ss);
   ensureWorkActivitiesSheet_(ss);
   ensureSubmissionsSheet_(ss);
   ensureSubmissionDetailsSheet_(ss);
 
-  var empSheet = ss.getSheetByName(SHEET_NAMES.EMPLOYEE_MASTER);
   if (empSheet.getLastRow() <= 1) {
     syncEmployeesFromFormResponses_(ss);
   }
@@ -151,24 +150,47 @@ function getOrCreateSheetWithHeaders_(ss, title, headers, headerBg) {
 function ensureConfigSheet_(ss) {
   var headers = ['Key', 'Value', 'Description'];
   var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.CONFIG, headers, '#5B161C');
-  if (sheet.getLastRow() > 1) return sheet;
-
   var defaults = [
     ['INSTITUTION_NAME_EN', "Shikshana Prasaraka Mandali's Sir Parashurambhau College, Pune (Empowered Autonomous)", 'Institution header in English'],
     ['INSTITUTION_NAME_MR', 'शिक्षण प्रसारक मंडळीचे सर परशुरामभाऊ महाविद्यालय, पुणे (अधिकारप्रदत्त स्वायत्त)', 'Institution header in Marathi'],
     ['APP_TITLE_EN', 'Employee Work Distribution Management System', 'Application title in English'],
     ['APP_TITLE_MR', 'कर्मचारी कार्य वाटप व्यवस्थापन प्रणाली', 'Application title in Marathi'],
     ['SOURCE_RESPONSES_SHEET', SHEET_NAMES.DEFAULT_SOURCE_RESPONSES, 'Source Google Form responses tab for Employee_Master sync'],
-    ['MAX_HOURS_PER_ACTIVITY', '48', 'Maximum allowed hours per single work activity'],
-    ['MAX_TOTAL_HOURS', '120', 'Maximum allowed total working hours per submission'],
+    ['MAX_WEEKLY_HOURS', '100', 'Maximum allowed Weekly / Regular working hours (per activity & total)'],
+    ['MAX_SESSIONAL_HOURS', '0', 'Maximum allowed Sessional / Annual hours (0 = No limit)'],
     ['MIN_TOTAL_HOURS', '0.5', 'Minimum required total working hours per submission'],
     ['ALLOW_ZERO_ACTIVITY_HOURS', 'TRUE', 'Allow 0 hours on individual activities as long as total meets MIN_TOTAL_HOURS'],
     ['DUPLICATE_CHECK_MODE', 'PER_PERIOD', 'PER_PERIOD prevents duplicate submission for same Biometric + Department + Work Period; NONE disables'],
-    ['DEFAULT_WORK_PERIOD', 'Weekly / Regular Cycle', 'Default pre-filled work period label'],
+    ['DEFAULT_WORK_PERIOD', 'Weekly / Regular Cycle', 'Default internal work period label'],
     ['RECENT_SUBMISSIONS_LIMIT', '25', 'Number of recent submissions shown in the history drawer']
   ];
-  sheet.getRange(2, 1, defaults.length, 3).setValues(defaults);
-  sheet.autoResizeColumns(1, 3);
+
+  if (sheet.getLastRow() <= 1) {
+    sheet.getRange(2, 1, defaults.length, 3).setValues(defaults);
+    sheet.autoResizeColumns(1, 3);
+    return sheet;
+  }
+
+  // Upgrade existing Config sheet with MAX_WEEKLY_HOURS / MAX_SESSIONAL_HOURS if missing
+  var existing = sheet.getDataRange().getValues();
+  var keyRow = {};
+  for (var i = 1; i < existing.length; i++) {
+    var k = normalizeSpaces_(existing[i][0]);
+    if (k) keyRow[k] = i;
+  }
+  var toAppend = [];
+  var upsertKeys = { MAX_WEEKLY_HOURS: '100', MAX_SESSIONAL_HOURS: '0' };
+  for (var d = 0; d < defaults.length; d++) {
+    var defKey = defaults[d][0];
+    if (!keyRow.hasOwnProperty(defKey)) {
+      toAppend.push(defaults[d]);
+    } else if (upsertKeys.hasOwnProperty(defKey)) {
+      // Keep existing if user customized, only ensure it exists
+    }
+  }
+  if (toAppend.length > 0) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, 3).setValues(toAppend);
+  }
   return sheet;
 }
 
@@ -190,35 +212,44 @@ function ensureHodMapSheet_(ss, forceReset) {
     'Is_Active'
   ];
   var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.HOD_MAP, headers, '#7A1C24');
+  var seedRows = getHodSeedData_();
+
   if (sheet.getLastRow() > 1 && !forceReset) {
-    // Deactivate removed non-HOD leadership roles if present from an earlier initialization
-    var removedIds = { 'HOD-008': true, 'HOD-009': true, 'HOD-010': true, 'HOD-011': true, 'HOD-012': true };
+    // Sync updated seed entries (Prof. Dr. promotions, C.O.E, Economics HOD) while preserving custom rows
+    var seedById = {};
+    for (var s = 0; s < seedRows.length; s++) {
+      seedById[seedRows[s][0]] = seedRows[s];
+    }
+    var removedIds = { 'HOD-008': true, 'HOD-009': true, 'HOD-010': true, 'HOD-011': true };
     var existing = sheet.getDataRange().getValues();
-    var changed = false;
+    var seenIds = {};
+    var customRows = [];
+
     for (var i = 1; i < existing.length; i++) {
       var id = normalizeSpaces_(existing[i][0]);
-      if (removedIds[id] && String(existing[i][8] || '').toUpperCase() !== 'FALSE') {
-        existing[i][8] = 'FALSE';
-        changed = true;
-      }
+      if (!id) continue;
+      seenIds[id] = true;
+      if (removedIds[id] || seedById[id]) continue;
+      customRows.push(existing[i]);
     }
-    if (changed) {
-      sheet.getRange(1, 1, existing.length, headers.length).setValues(existing);
-    }
+
+    var finalRows = seedRows.concat(customRows);
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).clearContent();
+    sheet.getRange(2, 1, finalRows.length, headers.length).setValues(finalRows);
     return sheet;
   }
 
   if (forceReset && sheet.getLastRow() > 1) {
     sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).clearContent();
   }
-  var rows = getHodSeedData_();
-  sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
+  sheet.getRange(2, 1, seedRows.length, headers.length).setValues(seedRows);
   sheet.autoResizeColumns(1, headers.length);
   return sheet;
 }
 
 /**
- * Ensures Employee_Master exists with structured columns.
+ * Ensures Employee_Master exists with structured columns (including In_Time and Out_Time).
+ * Upgrades header in place if needed (clearing old rows so setupSpreadsheet re-syncs cleanly).
  * @private
  */
 function ensureEmployeeMasterSheet_(ss) {
@@ -233,11 +264,27 @@ function ensureEmployeeMasterSheet_(ss) {
     'Employment_Type',
     'Gender',
     'Email',
+    'In_Time',
+    'Out_Time',
     'Source_Row',
     'Is_Active',
     'Notes'
   ];
-  return getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.EMPLOYEE_MASTER, headers, '#7A1C24');
+  var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.EMPLOYEE_MASTER, headers, '#7A1C24');
+  var existingHeader = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  var hasInTime = existingHeader.some(function(h) { return normalizeSpaces_(h) === 'In_Time'; });
+  if (!hasInTime) {
+    sheet.clearContents();
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.getRange(1, 1, 1, headers.length)
+      .setFontWeight('bold')
+      .setBackground('#7A1C24')
+      .setFontColor('#FFFFFF')
+      .setWrap(true)
+      .setVerticalAlignment('middle');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
 }
 
 /**
@@ -292,9 +339,13 @@ function ensureSubmissionsSheet_(ss) {
     'Remarks',
     'Language_Used',
     'Submitted_By_User',
-    'Status'
+    'Status',
+    'In_Time',
+    'Out_Time'
   ];
-  return getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.SUBMISSIONS, headers, '#1E3A5F');
+  var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.SUBMISSIONS, headers, '#1E3A5F');
+  ensureTrailingHeaders_(sheet, ['In_Time', 'Out_Time'], 20, '#1E3A5F');
+  return sheet;
 }
 
 /**
@@ -317,9 +368,38 @@ function ensureSubmissionDetailsSheet_(ss) {
     'Activity_ID',
     'Activity_EN',
     'Activity_MR',
-    'Hours'
+    'Hours',
+    'In_Time',
+    'Out_Time'
   ];
-  return getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.SUBMISSION_DETAILS, headers, '#1E3A5F');
+  var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.SUBMISSION_DETAILS, headers, '#1E3A5F');
+  ensureTrailingHeaders_(sheet, ['In_Time', 'Out_Time'], 15, '#1E3A5F');
+  return sheet;
+}
+
+/**
+ * Safely appends missing trailing columns to existing submission sheets without shifting old rows.
+ * @private
+ */
+function ensureTrailingHeaders_(sheet, extraHeaders, baseColCount, headerBg) {
+  var lastCol = sheet.getLastColumn();
+  if (lastCol >= baseColCount + extraHeaders.length) return;
+  var row1 = sheet.getRange(1, 1, 1, Math.max(lastCol, baseColCount)).getValues()[0];
+  var existingSet = {};
+  for (var i = 0; i < row1.length; i++) {
+    existingSet[normalizeSpaces_(row1[i])] = true;
+  }
+  var nextCol = baseColCount + 1;
+  for (var e = 0; e < extraHeaders.length; e++) {
+    if (!existingSet[extraHeaders[e]]) {
+      sheet.getRange(1, nextCol, 1, 1)
+        .setValue(extraHeaders[e])
+        .setFontWeight('bold')
+        .setBackground(headerBg || '#1E3A5F')
+        .setFontColor('#FFFFFF');
+    }
+    nextCol++;
+  }
 }
 
 /**
@@ -343,6 +423,8 @@ function syncEmployeesFromFormResponses_(ss) {
   var headers = rawValues[0].map(function(h) { return String(h || '').trim(); });
   var colIdx = detectResponseColumns_(headers);
   var deptAliasMap = buildDepartmentAliasLookup_(ss);
+
+  var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
 
   // First pass: collect normalized candidate rows and detect December (real rollout) names
   var decNames = {};
@@ -378,7 +460,9 @@ function syncEmployeesFromFormResponses_(ss) {
       rawDesig: rawDesig,
       workCategory: workCategory,
       empType: normalizeSpaces_(row[colIdx.empType]),
-      gender: colIdx.gender >= 0 ? normalizeSpaces_(row[colIdx.gender]) : ''
+      gender: colIdx.gender >= 0 ? normalizeSpaces_(row[colIdx.gender]) : '',
+      inTime: formatSheetTimeTo24h_(colIdx.inTime >= 0 ? row[colIdx.inTime] : '', tz),
+      outTime: formatSheetTimeTo24h_(colIdx.outTime >= 0 ? row[colIdx.outTime] : '', tz)
     });
   }
 
@@ -417,6 +501,8 @@ function syncEmployeesFromFormResponses_(ss) {
       item.empType,
       item.gender,
       item.email,
+      item.inTime ? "'" + item.inTime : '',
+      item.outTime ? "'" + item.outTime : '',
       item.sourceRow,
       isActive,
       notes
@@ -457,8 +543,40 @@ function detectResponseColumns_(headers) {
     bio: findCol(['बायोमेट्रिक', 'biometric'], 4),
     desig: findCol(['पदनाम', 'designation'], 5),
     empType: findCol(['नेमणूक प्रकार', 'permanent'], 6),
+    inTime: findCol(['कामावर येण्याची वेळ', 'in time'], 8),
+    outTime: findCol(['कामावरून जाण्याची वेळ', 'out time'], 9),
     gender: findCol(['gender'], -1)
   };
+}
+
+/**
+ * Formats Date/string time values from Google Sheets into 24h HH:mm for HTML time inputs.
+ * @private
+ */
+function formatSheetTimeTo24h_(val, tz) {
+  if (!val && val !== 0) return '';
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return Utilities.formatDate(val, tz || 'Asia/Kolkata', 'HH:mm');
+  }
+  var s = normalizeSpaces_(val);
+  if (!s) return '';
+  var m12 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+  if (m12) {
+    var h = parseInt(m12[1], 10);
+    var mins = m12[2];
+    var mer = m12[3].toUpperCase();
+    if (mer === 'PM' && h < 12) h += 12;
+    if (mer === 'AM' && h === 12) h = 0;
+    return String(h).padStart(2, '0') + ':' + mins;
+  }
+  var m24 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (m24) {
+    var hh = parseInt(m24[1], 10);
+    if (hh >= 0 && hh <= 23) {
+      return String(hh).padStart(2, '0') + ':' + m24[2];
+    }
+  }
+  return '';
 }
 
 /**
@@ -555,30 +673,32 @@ function getHodSeedData_() {
     ['HOD-005', '1', 'Dr. Ramdas Kolekar', 'Vice Principal, Arts Faculty & HOD', 'Vice Principal Arts office', 'उपप्राचार्य कार्यालय (कला)', 'Vice Principal Arts office', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-006', '2', 'Prof. Dr. Pravin Mhaske', 'Vice Principal, Science Faculty & HOD', 'Electronics', 'इलेक्ट्रॉनिक्स', 'Electronics', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-007', '2', 'Prof. Dr. Pravin Mhaske', 'Vice Principal, Science Faculty & HOD', 'Vice Principal Science office', 'उपप्राचार्य कार्यालय (विज्ञान)', 'Vice Principal Science office', 'Vice Principal & HOD', 'TRUE'],
+    ['HOD-012', '7', 'Prof. Dr. Nitin Pagar', 'C.O.E', 'Examination', 'परीक्षा विभाग', 'Examination', 'Examination', 'TRUE'],
 
-    // Department HODs (PDF Pages 1-2, Sr. No 1-22)
+    // Department HODs (Updated HOD PDF Pages 1-2, Sr. No 1-23)
     ['HOD-013', 'HOD-1', 'Prof. Dr. Vidya Avachat', 'HOD', 'Sociology', 'समाजशास्त्र', 'Sociology', 'HOD', 'TRUE'],
     ['HOD-014', 'HOD-2', 'Prof. Dr. Gorakh Thorat', 'HOD', 'Hindi', 'हिंदी', 'Hindi', 'HOD', 'TRUE'],
-    ['HOD-015', 'HOD-3', 'Dr. Bharati Balte', 'HOD', 'Sanskrit', 'संस्कृत', 'Sanskrit', 'HOD', 'TRUE'],
-    ['HOD-016', 'HOD-4', 'Prof. Dr. Meenakshi Gokhale', 'HOD', 'Psychology', 'मानसशास्त्र', 'Psychology', 'HOD', 'TRUE'],
-    ['HOD-017', 'HOD-5', 'Dr. Smital Pawar', 'HOD', 'English', 'इंग्रजी', 'English', 'HOD', 'TRUE'],
-    ['HOD-018', 'HOD-6', 'Shri. Ranjit Chamle', 'HOD', 'Physical Education', 'शारीरिक शिक्षण', 'Physical Education', 'HOD', 'TRUE'],
-    ['HOD-019', 'HOD-7', 'Dr. Rekha Sherkar', 'HOD', 'Philosophy', 'तत्त्वज्ञान', 'Philosophy', 'HOD', 'TRUE'],
-    ['HOD-020', 'HOD-8', 'Prof. Dr. Sunita Jadhav', 'HOD', 'Zoology', 'प्राणिशास्त्र', 'Zoology', 'HOD', 'TRUE'],
-    ['HOD-021', 'HOD-9', 'Dr. Rasika Torane', 'HOD', 'Chemistry', 'रसायनशास्त्र', 'Chemistry', 'HOD', 'TRUE'],
-    ['HOD-022', 'HOD-10', 'Prof. Dr. Nitin Mundhe', 'HOD', 'Geography', 'भूगोल', 'Geography', 'HOD', 'TRUE'],
-    ['HOD-023', 'HOD-11', 'Dr. Geetanjali Phatak', 'HOD', 'Mathematics', 'गणित', 'Mathematics', 'HOD', 'TRUE'],
-    ['HOD-024', 'HOD-12', 'Prof. Dr. Anil Garje', 'HOD', 'Physics', 'भौतिकशास्त्र', 'Physics', 'HOD', 'TRUE'],
-    ['HOD-025', 'HOD-13', 'Dr. Govind Dhulgande', 'HOD', 'Botany', 'वनस्पतीशास्त्र', 'Botany', 'HOD', 'TRUE'],
-    ['HOD-026', 'HOD-14', 'Smt. Tai Turkunde', 'HOD', 'Statistics', 'सांख्यिकी', 'Statistics', 'HOD', 'TRUE'],
-    ['HOD-027', 'HOD-15', 'Dr. Ramdas Gadage', 'HOD', 'Business Economics and Banking', 'व्यवसाय अर्थशास्त्र व बँकिंग', 'Business Economics and Banking,Economics', 'HOD', 'TRUE'],
-    ['HOD-028', 'HOD-16', 'Dr. Dipraj Sankla', 'HOD', 'Commerce', 'वाणिज्य', 'Commerce,COMMERCE', 'HOD', 'TRUE'],
-    ['HOD-029', 'HOD-17', 'Shri. Pramod Chandanshive', 'HOD', 'Computer Science', 'संगणकशास्त्र', 'Computer Science', 'HOD', 'TRUE'],
-    ['HOD-030', 'HOD-18', 'Dr. Shilpa Kulkarni', 'HOD', 'B.B.A', 'बी.बी.ए. (BBA)', 'B.B.A,BBA', 'HOD', 'TRUE'],
-    ['HOD-031', 'HOD-19', 'Dr. Poojadevi Sharma', 'HOD', 'Biotechnology', 'जैवप्रौद्योगिकी', 'Biotechnology', 'HOD', 'TRUE'],
-    ['HOD-032', 'HOD-20', 'Dr. Pallavi Umraji', 'HOD', 'Microbiology', 'सूक्ष्मजीवशास्त्र', 'Microbiology', 'HOD', 'TRUE'],
-    ['HOD-033', 'HOD-21', 'Dr. Mrunal Risbud', 'Rector', 'Girls Hostel', 'मुलींचे वसतिगृह', 'Girls Hostel,Hostel Girls,Hostel', 'Rector', 'TRUE'],
-    ['HOD-034', 'HOD-22', 'Shri. Nitin Rakh', 'Rector', 'Boys Hostel', 'मुलांचे वसतिगृह', 'Boys Hostel,Hostel Boys', 'Rector', 'TRUE'],
+    ['HOD-042', 'HOD-3', 'Prof. Dr. Pravin Ransure', 'HOD', 'Economics', 'अर्थशास्त्र', 'Economics', 'HOD', 'TRUE'],
+    ['HOD-015', 'HOD-4', 'Prof. Dr. Bharati Balte', 'HOD', 'Sanskrit', 'संस्कृत', 'Sanskrit', 'HOD', 'TRUE'],
+    ['HOD-016', 'HOD-5', 'Prof. Dr. Meenakshi Gokhale', 'HOD', 'Psychology', 'मानसशास्त्र', 'Psychology', 'HOD', 'TRUE'],
+    ['HOD-017', 'HOD-6', 'Dr. Smital Pawar', 'HOD', 'English', 'इंग्रजी', 'English', 'HOD', 'TRUE'],
+    ['HOD-018', 'HOD-7', 'Shri. Ranjit Chamle', 'HOD', 'Physical Education', 'शारीरिक शिक्षण', 'Physical Education', 'HOD', 'TRUE'],
+    ['HOD-019', 'HOD-8', 'Dr. Rekha Sherkar', 'HOD', 'Philosophy', 'तत्त्वज्ञान', 'Philosophy', 'HOD', 'TRUE'],
+    ['HOD-020', 'HOD-9', 'Prof. Dr. Sunita Jadhav', 'HOD', 'Zoology', 'प्राणिशास्त्र', 'Zoology', 'HOD', 'TRUE'],
+    ['HOD-021', 'HOD-10', 'Dr. Rasika Torane', 'HOD', 'Chemistry', 'रसायनशास्त्र', 'Chemistry', 'HOD', 'TRUE'],
+    ['HOD-022', 'HOD-11', 'Prof. Dr. Nitin Mundhe', 'HOD', 'Geography', 'भूगोल', 'Geography', 'HOD', 'TRUE'],
+    ['HOD-023', 'HOD-12', 'Dr. Geetanjali Phatak', 'HOD', 'Mathematics', 'गणित', 'Mathematics', 'HOD', 'TRUE'],
+    ['HOD-024', 'HOD-13', 'Prof. Dr. Anil Garje', 'HOD', 'Physics', 'भौतिकशास्त्र', 'Physics', 'HOD', 'TRUE'],
+    ['HOD-025', 'HOD-14', 'Prof. Dr. Govind Dhulgande', 'HOD', 'Botany', 'वनस्पतीशास्त्र', 'Botany', 'HOD', 'TRUE'],
+    ['HOD-026', 'HOD-15', 'Smt. Tai Turkunde', 'HOD', 'Statistics', 'सांख्यिकी', 'Statistics', 'HOD', 'TRUE'],
+    ['HOD-027', 'HOD-16', 'Prof. Dr. Ramdas Gadage', 'HOD', 'Business Economics and Banking', 'व्यवसाय अर्थशास्त्र व बँकिंग', 'Business Economics and Banking', 'HOD', 'TRUE'],
+    ['HOD-028', 'HOD-17', 'Dr. Dipraj Sankla', 'HOD', 'Commerce', 'वाणिज्य', 'Commerce,COMMERCE', 'HOD', 'TRUE'],
+    ['HOD-029', 'HOD-18', 'Shri. Pramod Chandanshive', 'HOD', 'Computer Science', 'संगणकशास्त्र', 'Computer Science', 'HOD', 'TRUE'],
+    ['HOD-030', 'HOD-19', 'Dr. Shilpa Kulkarni', 'HOD', 'B.B.A', 'बी.बी.ए. (BBA)', 'B.B.A,BBA', 'HOD', 'TRUE'],
+    ['HOD-031', 'HOD-20', 'Dr. Poojadevi Sharma', 'HOD', 'Biotechnology', 'जैवप्रौद्योगिकी', 'Biotechnology', 'HOD', 'TRUE'],
+    ['HOD-032', 'HOD-21', 'Dr. Pallavi Umraji', 'HOD', 'Microbiology', 'सूक्ष्मजीवशास्त्र', 'Microbiology', 'HOD', 'TRUE'],
+    ['HOD-033', 'HOD-22', 'Dr. Mrunal Risbud', 'Rector', 'Girls Hostel', 'मुलींचे वसतिगृह', 'Girls Hostel,Hostel Girls,Hostel', 'Rector', 'TRUE'],
+    ['HOD-034', 'HOD-23', 'Shri. Nitin Rakh', 'Rector', 'Boys Hostel', 'मुलांचे वसतिगृह', 'Boys Hostel,Hostel Boys', 'Rector', 'TRUE'],
 
     // Administrative / Non-Academic Sections present in Employee Sheet (editable in HOD_Department_Map)
     ['HOD-035', 'SEC-1', 'Section Head - Administration Office', 'Administrative Authority', 'Administration Office', 'प्रशासकीय कार्यालय', 'Administration Office', 'Administration', 'TRUE'],

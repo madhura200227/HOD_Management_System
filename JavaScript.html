@@ -51,6 +51,11 @@
       empLabel: 'Employee Name',
       bioLabel: 'Biometric Number',
       desigLabel: 'Designation',
+      inTimeLabel: 'In Time (Arrival)',
+      outTimeLabel: 'Out Time (Departure)',
+      inTimeHint: 'e.g. 10:00 AM',
+      outTimeHint: 'e.g. 05:30 PM',
+      empSearchPlaceholder: 'Search employee by name, biometric no., designation, or department...',
       autoTag: 'Auto-filled',
       periodLabel: 'Work Distribution Period',
       periodHint: 'Prevents accidental duplicate submissions for the same employee & period.',
@@ -79,9 +84,9 @@
       reloadHistoryBtn: 'Reload',
       thId: 'Submission ID',
       thTime: 'Timestamp',
-      thPeriod: 'Period',
       thDept: 'Department',
       thEmp: 'Employee (Biometric)',
+      thInOut: 'In / Out Time',
       thDesig: 'Designation / Category',
       thHours: 'Total Hours',
       noHistory: 'No submissions recorded yet.',
@@ -90,15 +95,17 @@
       selectDeptOpt: '-- Select Department --',
       selectEmpOpt: '-- Select Employee --',
       noEmpInDept: '-- No employees available --',
+      noEmpMatch: '-- No matching employee found --',
       autoOpt: '-- Auto-populated --',
       hrsUnit: 'hrs',
       empCountText: function (n) { return 'Showing all ' + n + (n === 1 ? ' employee (shared across all HODs)' : ' employees (shared across all HODs)'); },
+      empFilteredCountText: function (shown, total) { return 'Showing ' + shown + ' of ' + total + ' employees'; },
       deptCountText: function (n) { return n + (n === 1 ? ' Dept' : ' Depts'); },
-      limitsText: function (perAct, maxTot) {
-        return 'Limits: max ' + perAct + ' hrs/activity • max ' + maxTot + ' hrs total';
+      limitsText: function (maxWeekly) {
+        return 'Weekly limit: max ' + maxWeekly + ' hrs • Sessional/Annual: No limit';
       },
-      meterNote: function (tot, minTot, maxTot) {
-        return 'Current total: ' + tot + ' hrs (Required: ' + minTot + '–' + maxTot + ' hrs)';
+      meterNote: function (regTot, sesTot, grandTot, minTot, maxWeekly) {
+        return 'Weekly: ' + regTot + '/' + maxWeekly + ' hrs • Sessional: ' + sesTot + ' hrs (No limit) • Total: ' + grandTot + ' hrs (Min ' + minTot + ' hrs)';
       },
       unsupportedMsg: function (desig) {
         return 'Employee designation "' + desig + '" falls outside the six standard categories (Office Peon, Lab Attendant, Lab Assistant, Library Attendant, Library Clerk, Office Clerk). No irrelevant activities are displayed.';
@@ -107,10 +114,12 @@
       okTitle: 'Submission Successful',
       errRequired: 'This field is required.',
       errNumber: 'Enter a valid non-negative number.',
-      errMaxAct: function (maxA) { return 'Cannot exceed ' + maxA + ' hrs per activity.'; },
+      errMaxAct: function (maxA) { return 'Weekly activity cannot exceed ' + maxA + ' hrs.'; },
+      errMaxSessionalAct: function (maxS) { return 'Sessional activity cannot exceed ' + maxS + ' hrs.'; },
       errZeroDisallowed: 'Hours must be greater than 0.',
       errMinTotal: function (minT) { return 'Total working hours must be at least ' + minT + ' hrs.'; },
-      errMaxTotal: function (maxT) { return 'Total working hours cannot exceed ' + maxT + ' hrs.'; },
+      errMaxWeekly: function (maxW) { return 'Weekly / Regular total hours cannot exceed ' + maxW + ' hrs.'; },
+      errMaxSessional: function (maxS) { return 'Sessional total hours cannot exceed ' + maxS + ' hrs.'; },
       errUnsupportedSubmit: 'Cannot submit because this designation has no applicable 6-category activity template.',
       errFixFields: 'Please correct the highlighted fields and try again.'
     },
@@ -137,6 +146,11 @@
       empLabel: 'कर्मचाऱ्याचे नाव',
       bioLabel: 'बायोमेट्रिक क्रमांक',
       desigLabel: 'पदनाम',
+      inTimeLabel: 'कामावर येण्याची वेळ (In Time)',
+      outTimeLabel: 'कामावरून जाण्याची वेळ (Out Time)',
+      inTimeHint: 'उदा. 10:00 AM',
+      outTimeHint: 'उदा. 05:30 PM',
+      empSearchPlaceholder: 'नाव, बायोमेट्रिक क्रमांक, पदनाम किंवा विभागाने कर्मचारी शोधा...',
       autoTag: 'आपोआप भरलेले',
       periodLabel: 'कार्य वाटप कालावधी',
       periodHint: 'एकाच कर्मचाऱ्याची एकाच कालावधीसाठी दुहेरी नोंद टाळण्यासाठी उपयुक्त.',
@@ -165,9 +179,9 @@
       reloadHistoryBtn: 'पुन्हा लोड करा',
       thId: 'नोंद क्र.',
       thTime: 'वेळ',
-      thPeriod: 'कालावधी',
       thDept: 'विभाग',
       thEmp: 'कर्मचारी (बायोमेट्रिक)',
+      thInOut: 'येण्याची / जाण्याची वेळ',
       thDesig: 'पदनाम / श्रेणी',
       thHours: 'एकूण तास',
       noHistory: 'अद्याप कोणतीही नोंद जतन झालेली नाही.',
@@ -176,15 +190,17 @@
       selectDeptOpt: '-- विभाग निवडा --',
       selectEmpOpt: '-- कर्मचारी निवडा --',
       noEmpInDept: '-- कोणतेही कर्मचारी उपलब्ध नाहीत --',
+      noEmpMatch: '-- जुळणारे कर्मचारी आढळले नाहीत --',
       autoOpt: '-- आपोआप भरेल --',
       hrsUnit: 'तास',
       empCountText: function (n) { return 'सर्व विभागप्रमुखांसाठी उपलब्ध एकूण ' + n + ' कर्मचारी'; },
+      empFilteredCountText: function (shown, total) { return total + ' पैकी ' + shown + ' कर्मचारी दिसत आहेत'; },
       deptCountText: function (n) { return n + ' विभाग'; },
-      limitsText: function (perAct, maxTot) {
-        return 'मर्यादा: प्रति काम कमाल ' + perAct + ' तास • एकूण कमाल ' + maxTot + ' तास';
+      limitsText: function (maxWeekly) {
+        return 'साप्ताहिक मर्यादा: कमाल ' + maxWeekly + ' तास • सत्रनिहाय / वार्षिक: अमर्यादित';
       },
-      meterNote: function (tot, minTot, maxTot) {
-        return 'सध्याचे एकूण तास: ' + tot + ' तास (आवश्यक मर्यादा: ' + minTot + '–' + maxTot + ' तास)';
+      meterNote: function (regTot, sesTot, grandTot, minTot, maxWeekly) {
+        return 'साप्ताहिक: ' + regTot + '/' + maxWeekly + ' तास • सत्रनिहाय: ' + sesTot + ' तास (अमर्यादित) • एकूण: ' + grandTot + ' तास (किमान ' + minTot + ' तास)';
       },
       unsupportedMsg: function (desig) {
         return 'कर्मचाऱ्याचे पदनाम "' + desig + '" हे सहा मानक श्रेणींमध्ये (Office Peon, Lab Attendant, Lab Assistant, Library Attendant, Library Clerk, Office Clerk) येत नाही. त्यामुळे अप्रासंगिक कामे दाखवलेली नाहीत.';
@@ -193,10 +209,12 @@
       okTitle: 'नोंद यशस्वीरित्या जतन झाली',
       errRequired: 'ही माहिती भरणे आवश्यक आहे.',
       errNumber: 'कृपया वैध शून्य किंवा धन संख्या प्रविष्ट करा.',
-      errMaxAct: function (maxA) { return 'एका कामासाठी कमाल ' + maxA + ' तासांपेक्षा जास्त नोंद करता येत नाही.'; },
+      errMaxAct: function (maxA) { return 'साप्ताहिक कामासाठी कमाल ' + maxA + ' तासांपेक्षा जास्त नोंद करता येत नाही.'; },
+      errMaxSessionalAct: function (maxS) { return 'सत्रनिहाय कामासाठी कमाल ' + maxS + ' तासांपेक्षा जास्त नोंद करता येत नाही.'; },
       errZeroDisallowed: 'तास ० पेक्षा जास्त असणे आवश्यक आहे.',
       errMinTotal: function (minT) { return 'एकूण कामाचे तास किमान ' + minT + ' तास असणे आवश्यक आहे.'; },
-      errMaxTotal: function (maxT) { return 'एकूण कामाचे तास ' + maxT + ' तासांपेक्षा जास्त असू शकत नाहीत.'; },
+      errMaxWeekly: function (maxW) { return 'एकूण साप्ताहिक / नियमित तास कमाल ' + maxW + ' तासांपेक्षा जास्त असू शकत नाहीत.'; },
+      errMaxSessional: function (maxS) { return 'एकूण सत्रनिहाय तास ' + maxS + ' तासांपेक्षा जास्त असू शकत नाहीत.'; },
       errUnsupportedSubmit: 'या पदनामासाठी मानक ६-श्रेणी कार्य तक्ता लागू नसल्याने ही नोंद सबमिट करता येत नाही.',
       errFixFields: 'कृपया अधोरेखित त्रुटी दुरुस्त करून पुन्हा प्रयत्न करा.'
     }
@@ -221,7 +239,14 @@
   function bindDomEvents() {
     document.getElementById('hodSelect').addEventListener('change', onHodChange);
     document.getElementById('departmentSelect').addEventListener('change', onDepartmentChange);
+    document.getElementById('employeeSearchInput').addEventListener('input', onEmployeeSearchInput);
     document.getElementById('employeeSelect').addEventListener('change', onEmployeeChange);
+    document.getElementById('inTimeInput').addEventListener('input', function () {
+      clearFieldError('inTime');
+    });
+    document.getElementById('outTimeInput').addEventListener('input', function () {
+      clearFieldError('outTime');
+    });
     document.getElementById('workPeriodSelect').addEventListener('change', onWorkPeriodSelectChange);
     document.getElementById('customPeriodInput').addEventListener('input', function () {
       clearFieldError('workPeriod');
@@ -350,6 +375,8 @@
     }
     var remarksEl = document.getElementById('remarksInput');
     if (remarksEl) remarksEl.placeholder = t('remarksPlaceholder');
+    var searchEl = document.getElementById('employeeSearchInput');
+    if (searchEl) searchEl.placeholder = t('empSearchPlaceholder');
   }
 
   /* --------------------------------------------------------------------------
@@ -436,16 +463,49 @@
     }
   }
 
-  function populateAllEmployeesDropdown(preserveEmpId) {
+  function onEmployeeSearchInput() {
+    var inputEl = document.getElementById('employeeSearchInput');
+    var clearBtn = document.getElementById('clearEmpSearchBtn');
+    var q = inputEl.value || '';
+    clearBtn.classList.toggle('hidden', q.trim() === '');
+    var prevEmp = document.getElementById('employeeSelect').value;
+    populateAllEmployeesDropdown(prevEmp, q);
+  }
+
+  function clearEmployeeSearch() {
+    var inputEl = document.getElementById('employeeSearchInput');
+    inputEl.value = '';
+    document.getElementById('clearEmpSearchBtn').classList.add('hidden');
+    var prevEmp = document.getElementById('employeeSelect').value;
+    populateAllEmployeesDropdown(prevEmp, '');
+    inputEl.focus();
+  }
+
+  function populateAllEmployeesDropdown(preserveEmpId, queryText) {
     var empSel = document.getElementById('employeeSelect');
     var hint = document.getElementById('empCountHint');
-    var emps = APP_STATE.employees || [];
+    var allEmps = APP_STATE.employees || [];
+    var q = typeof queryText === 'string'
+      ? queryText.trim().toLowerCase()
+      : (document.getElementById('employeeSearchInput').value || '').trim().toLowerCase();
+
+    var emps = !q ? allEmps : allEmps.filter(function (e) {
+      var haystack = [e.employeeName, e.biometricNo, e.rawDesignation, e.department].join(' ').toLowerCase();
+      return haystack.indexOf(q) !== -1;
+    });
 
     empSel.innerHTML = '';
-    if (emps.length === 0) {
+    if (allEmps.length === 0) {
       empSel.appendChild(makeOption('', t('noEmpInDept')));
       empSel.disabled = true;
       hint.textContent = t('empCountText')(0);
+      return;
+    }
+
+    if (emps.length === 0) {
+      empSel.appendChild(makeOption('', t('noEmpMatch')));
+      empSel.disabled = true;
+      hint.textContent = t('empFilteredCountText')(0, allEmps.length);
       return;
     }
 
@@ -456,9 +516,11 @@
       empSel.appendChild(makeOption(e.employeeRecordId, label));
     });
     empSel.disabled = false;
-    hint.textContent = t('empCountText')(emps.length);
+    hint.textContent = q
+      ? t('empFilteredCountText')(emps.length, allEmps.length)
+      : t('empCountText')(allEmps.length);
 
-    if (preserveEmpId) {
+    if (preserveEmpId && emps.some(function (e) { return e.employeeRecordId === preserveEmpId; })) {
       empSel.value = preserveEmpId;
     }
   }
@@ -496,6 +558,11 @@
     desigSel.innerHTML = '';
     desigSel.appendChild(makeOption(emp.rawDesignation, emp.rawDesignation));
     desigSel.value = emp.rawDesignation;
+
+    document.getElementById('inTimeInput').value = emp.inTime || '';
+    document.getElementById('outTimeInput').value = emp.outTime || '';
+    clearFieldError('inTime');
+    clearFieldError('outTime');
 
     updateEmployeeMetaStrip(emp);
     renderActivitiesForEmployee(emp, false);
@@ -538,6 +605,9 @@
     var desigSel = document.getElementById('designationSelect');
     desigSel.innerHTML = '';
     desigSel.appendChild(makeOption('', t('autoOpt')));
+
+    document.getElementById('inTimeInput').value = '';
+    document.getElementById('outTimeInput').value = '';
 
     document.getElementById('employeeMetaStrip').classList.add('hidden');
     document.getElementById('activitiesPlaceholder').classList.remove('hidden');
@@ -605,19 +675,19 @@
       return;
     }
 
-    var maxPerAct = getConfigNum('MAX_HOURS_PER_ACTIVITY', 48);
-    var maxTotal = getConfigNum('MAX_TOTAL_HOURS', 120);
-    limitsBadge.textContent = t('limitsText')(maxPerAct, maxTotal);
+    var maxWeekly = getConfigNum('MAX_WEEKLY_HOURS', 100);
+    var maxSessional = getConfigNum('MAX_SESSIONAL_HOURS', 0); // 0 = no limit
+    limitsBadge.textContent = t('limitsText')(maxWeekly);
     limitsBadge.classList.remove('hidden');
 
     var regularActs = activities.filter(function (a) { return a.sectionType !== 'Sessional'; });
     var sessionalActs = activities.filter(function (a) { return a.sectionType === 'Sessional'; });
 
     if (regularActs.length > 0) {
-      container.appendChild(buildActivitySectionBlock(regularActs, 'Regular', maxPerAct));
+      container.appendChild(buildActivitySectionBlock(regularActs, 'Regular', maxWeekly));
     }
     if (sessionalActs.length > 0) {
-      container.appendChild(buildActivitySectionBlock(sessionalActs, 'Sessional', maxPerAct));
+      container.appendChild(buildActivitySectionBlock(sessionalActs, 'Sessional', maxSessional));
     }
 
     document.getElementById('regularSubtotalItem').classList.toggle('hidden', sessionalActs.length === 0);
@@ -690,7 +760,9 @@
       input.setAttribute('data-activity-id', act.activityId);
       input.setAttribute('data-section-type', sectionType);
       input.min = '0';
-      input.max = String(maxPerAct);
+      if (maxPerAct > 0) {
+        input.max = String(maxPerAct);
+      }
       input.step = '0.5';
       input.placeholder = '0';
       input.setAttribute('aria-label', act.activityEn + ' / ' + act.activityMr);
@@ -764,13 +836,19 @@
     document.getElementById('totalHoursDisplay').value = grandTotal.toFixed(2) + ' ' + unit;
 
     var minTotal = getConfigNum('MIN_TOTAL_HOURS', 0.5);
-    var maxTotal = getConfigNum('MAX_TOTAL_HOURS', 120);
-    var pct = Math.min(100, Math.max(0, (grandTotal / maxTotal) * 100));
+    var maxWeekly = getConfigNum('MAX_WEEKLY_HOURS', 100);
+    var pct = Math.min(100, Math.max(0, (regTotal / maxWeekly) * 100));
     var fillEl = document.getElementById('hoursMeterFill');
     fillEl.style.width = pct + '%';
-    fillEl.classList.toggle('over-limit', grandTotal > maxTotal);
+    fillEl.classList.toggle('over-limit', regTotal > maxWeekly);
 
-    document.getElementById('hoursLimitNote').textContent = t('meterNote')(grandTotal.toFixed(2), minTotal, maxTotal);
+    document.getElementById('hoursLimitNote').textContent = t('meterNote')(
+      regTotal.toFixed(2),
+      sesTotal.toFixed(2),
+      grandTotal.toFixed(2),
+      minTotal,
+      maxWeekly
+    );
     return { regTotal: regTotal, sesTotal: sesTotal, grandTotal: grandTotal };
   }
 
@@ -780,8 +858,10 @@
 
   function validateSingleActivityInput(input) {
     var actId = input.getAttribute('data-activity-id');
+    var sectionType = input.getAttribute('data-section-type') || 'Regular';
     var errEl = document.getElementById('err-act-' + actId);
-    var maxPerAct = getConfigNum('MAX_HOURS_PER_ACTIVITY', 48);
+    var maxWeekly = getConfigNum('MAX_WEEKLY_HOURS', 100);
+    var maxSessional = getConfigNum('MAX_SESSIONAL_HOURS', 0);
     var allowZero = String(APP_STATE.config.ALLOW_ZERO_ACTIVITY_HOURS || 'TRUE').toUpperCase() === 'TRUE';
 
     var raw = input.value;
@@ -790,8 +870,10 @@
     var msg = '';
     if (raw !== '' && (isNaN(val) || !isFinite(val) || val < 0)) {
       msg = t('errNumber');
-    } else if (val > maxPerAct) {
-      msg = t('errMaxAct')(maxPerAct);
+    } else if (sectionType !== 'Sessional' && val > maxWeekly) {
+      msg = t('errMaxAct')(maxWeekly);
+    } else if (sectionType === 'Sessional' && maxSessional > 0 && val > maxSessional) {
+      msg = t('errMaxSessionalAct')(maxSessional);
     } else if (!allowZero && val === 0) {
       msg = t('errZeroDisallowed');
     }
@@ -810,7 +892,9 @@
     var empId = document.getElementById('employeeSelect').value;
     var bio = document.getElementById('biometricSelect').value;
     var desig = document.getElementById('designationSelect').value;
-    var period = getSelectedWorkPeriod();
+    var inTime = (document.getElementById('inTimeInput').value || '').trim();
+    var outTime = (document.getElementById('outTimeInput').value || '').trim();
+    var period = getSelectedWorkPeriod() || APP_STATE.config.DEFAULT_WORK_PERIOD || 'Weekly / Regular Cycle';
     var confirmed = document.getElementById('declarationCheck').checked;
 
     if (!hodName) { setFieldError('hodName', 'hodSelect', t('errRequired')); valid = false; }
@@ -818,13 +902,8 @@
     if (!empId) { setFieldError('employeeName', 'employeeSelect', t('errRequired')); valid = false; }
     if (!bio) { setFieldError('biometricNo', 'biometricSelect', t('errRequired')); valid = false; }
     if (!desig) { setFieldError('rawDesignation', 'designationSelect', t('errRequired')); valid = false; }
-    if (!period) {
-      var targetPeriodEl = document.getElementById('workPeriodSelect').value === 'CUSTOM'
-        ? 'customPeriodInput'
-        : 'workPeriodSelect';
-      setFieldError('workPeriod', targetPeriodEl, t('errRequired'));
-      valid = false;
-    }
+    if (!inTime) { setFieldError('inTime', 'inTimeInput', t('errRequired')); valid = false; }
+    if (!outTime) { setFieldError('outTime', 'outTimeInput', t('errRequired')); valid = false; }
     if (!confirmed) {
       setFieldError('confirmedDeclaration', 'declarationCheck', t('errRequired'));
       valid = false;
@@ -851,7 +930,8 @@
 
     var totals = recalculateTotals();
     var minTotal = getConfigNum('MIN_TOTAL_HOURS', 0.5);
-    var maxTotal = getConfigNum('MAX_TOTAL_HOURS', 120);
+    var maxWeekly = getConfigNum('MAX_WEEKLY_HOURS', 100);
+    var maxSessional = getConfigNum('MAX_SESSIONAL_HOURS', 0);
 
     if (!valid) {
       return { ok: false, summary: t('errFixFields') };
@@ -859,8 +939,11 @@
     if (totals.grandTotal < minTotal) {
       return { ok: false, summary: t('errMinTotal')(minTotal) };
     }
-    if (totals.grandTotal > maxTotal) {
-      return { ok: false, summary: t('errMaxTotal')(maxTotal) };
+    if (totals.regTotal > maxWeekly) {
+      return { ok: false, summary: t('errMaxWeekly')(maxWeekly) };
+    }
+    if (maxSessional > 0 && totals.sesTotal > maxSessional) {
+      return { ok: false, summary: t('errMaxSessional')(maxSessional) };
     }
 
     return {
@@ -872,6 +955,8 @@
         employeeName: APP_STATE.selectedEmployee.employeeName,
         biometricNo: bio,
         rawDesignation: desig,
+        inTime: inTime,
+        outTime: outTime,
         workPeriod: period,
         activityHours: activityHours,
         remarks: document.getElementById('remarksInput').value,
@@ -974,7 +1059,7 @@
       [t('empLabel'), sub.employeeName],
       [t('bioLabel'), sub.biometricNo],
       [t('desigLabel'), sub.rawDesignation + ' (' + sub.workCategory + ')'],
-      [t('periodLabel'), sub.workPeriod],
+      [t('thInOut'), (sub.inTime || '-') + ' — ' + (sub.outTime || '-')],
       [t('grandTotalLabel'), Number(sub.totalWorkingHours).toFixed(2) + ' ' + t('hrsUnit')]
     ];
 
@@ -1166,12 +1251,15 @@
   function prepareNextEmployee() {
     document.getElementById('receiptSection').classList.add('hidden');
     hideAlert();
+    document.getElementById('employeeSearchInput').value = '';
+    document.getElementById('clearEmpSearchBtn').classList.add('hidden');
+    populateAllEmployeesDropdown('', '');
     document.getElementById('employeeSelect').value = '';
     document.getElementById('remarksInput').value = '';
     document.getElementById('declarationCheck').checked = false;
     clearAllFieldErrors();
     clearAutoPopulatedFields();
-    document.getElementById('employeeSelect').focus();
+    document.getElementById('employeeSearchInput').focus();
   }
 
   function resetFormState(fullReset) {
@@ -1184,6 +1272,9 @@
       document.getElementById('hodSelect').value = '';
       document.getElementById('hodRoleHint').textContent = '';
       document.getElementById('receiptSection').classList.add('hidden');
+      document.getElementById('employeeSearchInput').value = '';
+      document.getElementById('clearEmpSearchBtn').classList.add('hidden');
+      populateAllEmployeesDropdown('', '');
       resetDepartmentOnly();
       resetEmployeeSelection();
     }
@@ -1229,12 +1320,13 @@
 
     rows.forEach(function (r) {
       var tr = document.createElement('tr');
+      var inOutText = (r.inTime || '-') + ' / ' + (r.outTime || '-');
       var cells = [
         r.submissionId,
         r.timestamp,
-        r.workPeriod,
         r.department,
         r.employeeName + ' (' + r.biometricNo + ')',
+        inOutText,
         r.rawDesignation + ' / ' + r.workCategory,
         Number(r.totalWorkingHours).toFixed(2) + ' ' + t('hrsUnit')
       ];
@@ -1259,8 +1351,11 @@
   }
 
   function getConfigNum(key, fallback) {
+    if (!APP_STATE.config || !APP_STATE.config.hasOwnProperty(key) || APP_STATE.config[key] === '') {
+      return fallback;
+    }
     var n = Number(APP_STATE.config[key]);
-    return !isNaN(n) && isFinite(n) && n > 0 ? n : fallback;
+    return !isNaN(n) && isFinite(n) && n >= 0 ? n : fallback;
   }
 
   function setLoading(isLoading) {
@@ -1306,6 +1401,8 @@
       employeeName: 'employeeSelect',
       biometricNo: 'biometricSelect',
       rawDesignation: 'designationSelect',
+      inTime: 'inTimeInput',
+      outTime: 'outTimeInput',
       workPeriod: 'workPeriodSelect',
       confirmedDeclaration: 'declarationCheck'
     };

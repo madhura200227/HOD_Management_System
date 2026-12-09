@@ -20,14 +20,23 @@ This document serves as the permanent reference for the two source PDFs, Google 
    - All active employees from `Employee_Master` are visible to **all** HODs in `#employeeSelect`.
    - Selecting any employee auto-populates their respective fields (**Biometric Number**, **Designation**, **Mapped Work Category**, **Employment Type**, **Sheet Department**, **Database ID**) and loads only the work activities matching their designation category.
    - Server validation (`findVerifiedEmployee_` in `Code.gs`) verifies `Employee_Record_ID`, `Employee_Name`, `Biometric_No`, and `Raw_Designation` against `Employee_Master` without rejecting cross-department selections.
-2. **Excluded Non-HOD Leadership Roles:**
-   - The following 5 entries from the top leadership table of the HOD PDF are **excluded** from `HOD_Department_Map`:
-     - `Dr. Mrunal Risbud` — `Vice Principal, Commerce Faculty` *(retained only as `Rector, Girls Hostel`)*
+2. **HOD & Authority Rules (Updated HOD PDF):**
+   - **Included C.O.E:** `Prof. Dr. Nitin Pagar` — `C.O.E` (`Examination`) is included.
+   - **Professor Title Updates:** `Prof. Dr. Govind Dhulgande` (`Botany`), `Prof. Dr. Ramdas Gadage` (`Business Economics and Banking`), and `Prof. Dr. Bharati Balte` (`Sanskrit`).
+   - **New HOD Added from Updated PDF:** `Prof. Dr. Pravin Ransure` — `HOD` (`Economics`).
+   - **Excluded Non-HOD Leadership Roles:**
+     - `Dr. Mrunal Risbud` — `Vice Principal, Commerce Faculty` *(retained as `Rector, Girls Hostel`)*
      - `Dr. Madhuri Deshpande` — `Vice Principal, Non-Grant`
      - `Dr. D. B. Pawar` — `Management Council Member`
      - `Dr. Nilesh Wagholikar` — `IQAC Coordinator`
-     - `Prof. Dr. Nitin Pagar` — `C.O.E`
-3. **PDF Report & Excel (`.xlsx`) Export:**
+3. **Searchable Karmachari Dropdown & In/Out Time:**
+   - Live search bar above the employee dropdown filters by name, biometric number, designation, or department.
+   - **In Time** and **Out Time** are captured everywhere (synced from `Form responses 1` into `Employee_Master`, pre-filled/editable on the form, saved to `Work_Submissions` & `Submission_Activity_Details`, and shown in the UI report, Recent Submissions table, PDF Report, and Excel exports).
+4. **Hour Limits & Hidden Work Distribution Period:**
+   - **Weekly / Regular Duties:** Maximum **100 hours** (`MAX_WEEKLY_HOURS = 100`).
+   - **Sessional / Annual Duties:** **No upper limit** (`MAX_SESSIONAL_HOURS = 0`).
+   - **Work Distribution Period:** Hidden from the UI form/tables and defaults silently to `DEFAULT_WORK_PERIOD` from `Config`.
+5. **PDF Report & Excel (`.xlsx`) Export:**
    - After submitting a complete form, an official bilingual **Work Distribution Report** is displayed with **Employee & HOD signature lines**, **Download PDF Report** (`exportSubmissionPdf`), **Print / Save PDF** (`window.print()` with `Noto Sans Devanagari`), and **Download Excel (`.xlsx`)** (`exportSubmissionExcel`).
    - Committed submissions in Google Sheets can also be exported as a 2-sheet `.xlsx` workbook (`Work_Submissions` + `Activity_Details`) via **Export All to Excel (`.xlsx`)** (`exportAllCommittedExcel`).
 
@@ -105,32 +114,33 @@ This document serves as the permanent reference for the two source PDFs, Google 
 | --- | --- | --- | --- |
 | 1 | Dr. Ramdas Kolekar | Vice Principal, Arts Faculty & HOD — Marathi, Political Science, History, German, Vice Principal Arts office | Active |
 | 2 | Prof. Dr. Pravin Mhaske | Vice Principal, Science Faculty & HOD — Electronics, Vice Principal Science office | Active |
+| 7 | Prof. Dr. Nitin Pagar | C.O.E — Examination | Active |
 | HOD-1 | Prof. Dr. Vidya Avachat | HOD — Sociology | Active |
 | HOD-2 | Prof. Dr. Gorakh Thorat | HOD — Hindi | Active |
-| HOD-3 | Dr. Bharati Balte | HOD — Sanskrit | Active |
-| HOD-4 | Prof. Dr. Meenakshi Gokhale | HOD — Psychology | Active |
-| HOD-5 | Dr. Smital Pawar | HOD — English | Active |
-| HOD-6 | Shri. Ranjit Chamle | HOD — Physical Education | Active |
-| HOD-7 | Dr. Rekha Sherkar | HOD — Philosophy | Active |
-| HOD-8 | Prof. Dr. Sunita Jadhav | HOD — Zoology | Active |
-| HOD-9 | Dr. Rasika Torane | HOD — Chemistry | Active |
-| HOD-10 | Prof. Dr. Nitin Mundhe | HOD — Geography | Active |
-| HOD-11 | Dr. Geetanjali Phatak | HOD — Mathematics | Active |
-| HOD-12 | Prof. Dr. Anil Garje | HOD — Physics | Active |
-| HOD-13 | Dr. Govind Dhulgande | HOD — Botany | Active |
-| HOD-14 | Smt. Tai Turkunde | HOD — Statistics | Active |
-| HOD-15 | Dr. Ramdas Gadage | HOD — Business Economics and Banking | Active |
-| HOD-16 | Dr. Dipraj Sankla | HOD — Commerce | Active |
-| HOD-17 | Shri. Pramod Chandanshive | HOD — Computer Science | Active |
-| HOD-18 | Dr. Shilpa Kulkarni | HOD — B.B.A | Active |
-| HOD-19 | Dr. Poojadevi Sharma | HOD — Biotechnology | Active |
-| HOD-20 | Dr. Pallavi Umraji | HOD — Microbiology | Active |
-| HOD-21 | Dr. Mrunal Risbud | Rector — Girls Hostel | Active |
-| HOD-22 | Shri. Nitin Rakh | Rector — Boys Hostel | Active |
+| HOD-3 | Prof. Dr. Pravin Ransure | HOD — Economics | Active |
+| HOD-4 | Prof. Dr. Bharati Balte | HOD — Sanskrit | Active |
+| HOD-5 | Prof. Dr. Meenakshi Gokhale | HOD — Psychology | Active |
+| HOD-6 | Dr. Smital Pawar | HOD — English | Active |
+| HOD-7 | Shri. Ranjit Chamle | HOD — Physical Education | Active |
+| HOD-8 | Dr. Rekha Sherkar | HOD — Philosophy | Active |
+| HOD-9 | Prof. Dr. Sunita Jadhav | HOD — Zoology | Active |
+| HOD-10 | Dr. Rasika Torane | HOD — Chemistry | Active |
+| HOD-11 | Prof. Dr. Nitin Mundhe | HOD — Geography | Active |
+| HOD-12 | Dr. Geetanjali Phatak | HOD — Mathematics | Active |
+| HOD-13 | Prof. Dr. Anil Garje | HOD — Physics | Active |
+| HOD-14 | Prof. Dr. Govind Dhulgande | HOD — Botany | Active |
+| HOD-15 | Smt. Tai Turkunde | HOD — Statistics | Active |
+| HOD-16 | Prof. Dr. Ramdas Gadage | HOD — Business Economics and Banking | Active |
+| HOD-17 | Dr. Dipraj Sankla | HOD — Commerce | Active |
+| HOD-18 | Shri. Pramod Chandanshive | HOD — Computer Science | Active |
+| HOD-19 | Dr. Shilpa Kulkarni | HOD — B.B.A | Active |
+| HOD-20 | Dr. Poojadevi Sharma | HOD — Biotechnology | Active |
+| HOD-21 | Dr. Pallavi Umraji | HOD — Microbiology | Active |
+| HOD-22 | Dr. Mrunal Risbud | Rector — Girls Hostel | Active |
+| HOD-23 | Shri. Nitin Rakh | Rector — Boys Hostel | Active |
 
-### Excluded Non-HOD Entries (Removed per User Instruction)
+### Excluded Non-HOD Entries
 - `Dr. Mrunal Risbud` (`Vice Principal, Commerce Faculty`)
 - `Dr. Madhuri Deshpande` (`Vice Principal, Non-Grant`)
 - `Dr. D. B. Pawar` (`Management Council Member`)
 - `Dr. Nilesh Wagholikar` (`IQAC Coordinator`)
-- `Prof. Dr. Nitin Pagar` (`C.O.E`)
