@@ -112,8 +112,8 @@ This document serves as the permanent reference for the two source PDFs, Google 
 ### Included Vice Principals & HODs (Active in `HOD_Department_Map`)
 | Ref | Name | Role & Department(s) | Status |
 | --- | --- | --- | --- |
-| 1 | Dr. Ramdas Kolekar | Vice Principal, Arts Faculty & HOD — Marathi, Political Science, History, German, Vice Principal Arts office | Active |
-| 2 | Prof. Dr. Pravin Mhaske | Vice Principal, Science Faculty & HOD — Electronics, Vice Principal Science office | Active |
+| 1 | Dr. Ramdas Kolekar | Vice Principal, Arts Faculty & HOD — Marathi, Political Science, History, German | Active |
+| 2 | Prof. Dr. Pravin Mhaske | Vice Principal, Science Faculty & HOD — Electronics | Active |
 | 7 | Prof. Dr. Nitin Pagar | C.O.E — Examination | Active |
 | HOD-1 | Prof. Dr. Vidya Avachat | HOD — Sociology | Active |
 | HOD-2 | Prof. Dr. Gorakh Thorat | HOD — Hindi | Active |

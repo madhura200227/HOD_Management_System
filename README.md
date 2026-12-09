@@ -103,7 +103,7 @@ Create/replace the following files in the Apps Script editor using the exact nam
 ## Testing Checklist
 
 1. **HOD List & Shared Employee Directory:**
-   - Verify `Prof. Dr. Govind Dhulgande`, `Prof. Dr. Ramdas Gadage`, `Prof. Dr. Bharati Balte`, `Prof. Dr. Pravin Ransure (Economics)`, and `Prof. Dr. Nitin Pagar (C.O.E)` appear in the HOD dropdown, while the 4 excluded roles (`Vice Principal, Commerce Faculty`, `Vice Principal, Non-Grant`, `Management Council Member`, `IQAC Coordinator`) do **not**.
+   - Verify `Dr. Ramdas Kolekar` lists only `Marathi`, `Political Science`, `History`, `German` and `Prof. Dr. Pravin Mhaske` auto-selects `Electronics` (no `"office"` entries in Department dropdown).
    - Use the **Employee Search Bar** to filter by name, biometric number, designation, or department.
    - Verify all active employees appear regardless of which HOD/Department is selected, and selecting any employee auto-populates **Biometric Number**, **Designation**, **In Time**, **Out Time**, **Mapped Work Category**, **Employment Type**, and **Sheet Department**.
 2. **Category-Specific Activities (6 Categories):**
