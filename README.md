@@ -15,6 +15,7 @@ HOD_Management_System/
 ├── Stylesheet.html                 # Institutional CSS (Marathi Devanagari + Inter typography, responsive & print)
 ├── JavaScript.html                 # Client controller: i18n toggle, cascading dropdowns, live totals, validation
 ├── docs/
+│   ├── REFERENCE_DATA.md           # Source PDFs reference (Marathi/English activities, HOD list, rules)
 │   └── SPREADSHEET_STRUCTURE.md    # Detailed admin guide for every Google Sheets tab and column
 └── README.md                       # Setup, deployment, configuration, and testing instructions
 ```
@@ -101,24 +102,25 @@ Create/replace the following files in the Apps Script editor using the exact nam
 
 ## Testing Checklist
 
-1. **Cascading Dropdowns:**
+1. **HOD List & Shared Employee Directory:**
+   - Verify the 5 excluded non-HOD roles (`Vice Principal, Commerce Faculty`, `Vice Principal, Non-Grant`, `Management Council Member`, `IQAC Coordinator`, `C.O.E`) do **not** appear in the HOD dropdown, while `Dr. Mrunal Risbud (Rector)` appears for `Girls Hostel`.
    - Select `Dr. Ramdas Kolekar` -> verify multiple departments (`Marathi`, `Political Science`, `History`, `German`, `Vice Principal Arts office`) appear.
-   - Select `Chemistry` (`Dr. Rasika Torane`) -> verify multiple employees appear (`BHARAT...`, `SANDEEP...`, `SATISH...`, `YASHAVANT...`, `RAHI...`, `ANIL...`, `SUHANAND...`, etc.).
-   - Select an employee -> verify **Biometric Number** and **Designation** auto-populate in locked fields.
+   - Verify all active employees appear in the **Employee Name** dropdown regardless of which HOD/Department is selected, and selecting any employee auto-populates **Biometric Number**, **Designation**, **Mapped Work Category**, **Employment Type**, and **Sheet Department**.
 2. **Category-Specific Activities (6 Categories):**
-   - Select an `Office Peon` (e.g. `Physics` -> `ANURADHA ANIL KADAM`) -> verify 4 Office Peon activities appear.
+   - Select an `Office Peon` (e.g. `ANURADHA ANIL KADAM`) -> verify 4 Office Peon activities appear.
    - Select a `Lab Attendant` -> verify 7 Regular + 4 Sessional/Annual activities appear.
    - Select a `Lab Assistant` -> verify 5 Regular + 4 Sessional/Annual activities appear.
    - Select a `Library Attendant` -> verify 6 Library Attendant activities appear.
    - Select a `Library` clerk (e.g. `NIKHIL SUKHDEO SADAKALE`) -> verify 8 Library Clerk activities appear.
    - Select an `Accounts` / `Administration Office` clerk -> verify 5 Office Clerk activities appear.
-   - Select `Registrar` or `Estate Officer` in `Administration Office` -> verify no irrelevant activities appear and the bilingual notice is shown.
+   - Select `Registrar` or `Estate Officer` -> verify no irrelevant activities appear and the bilingual notice is shown.
 3. **Live Total & Validation:**
    - Enter decimal hours (e.g., `4.5`, `3.5`) -> verify read-only total updates immediately (`8.00 hrs`).
    - Try entering `-5` or `99` or submitting with `0` total hours -> verify clear error message blocks submission.
 4. **Bilingual Switching:**
    - Toggle `English` <-> `मराठी` after entering hours -> verify UI translates cleanly while preserving selections and entered hours.
-5. **Submission, Persistence & Duplicate Guard:**
-   - Submit valid hours -> verify receipt shows `Submission ID`, server-computed totals, and a new row appears in `Work_Submissions` and `Submission_Activity_Details` plus the UI's Recent Submissions table.
-   - Attempt to submit the exact same employee + period again -> verify duplicate prevention error appears with the existing `Submission ID`.
+5. **Submission, Persistence, PDF Report & Excel Export:**
+   - Submit valid hours -> verify the **Official Work Distribution Report** displays `Submission ID`, server-computed totals, remarks, signature lines, and a new row appears in `Work_Submissions` and `Submission_Activity_Details` plus the UI's Recent Submissions table.
+   - Click **Download PDF Report** / **Print / Save PDF** and **Download Excel (`.xlsx`)** on the report, and **Export All to Excel (`.xlsx`)** in the history panel -> verify clean downloads.
+   - Attempt to submit the exact same employee + department + period again -> verify duplicate prevention error appears with the existing `Submission ID`.
    - Change the Work Period (e.g. `Academic Term I (2026-27)`) and submit -> verify historical record is preserved and new row is appended.

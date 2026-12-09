@@ -32,7 +32,7 @@ Maps every HOD / Authority to one or more canonical departments.
 | `Mapping_ID` | Unique ID (`HOD-001`, etc.) |
 | `Sr_No` | Reference number from HOD PDF |
 | `HOD_Name` | Displayed in the HOD dropdown |
-| `HOD_Role_Designation` | Role/title (e.g., `HOD`, `Rector`, `C.O.E`, `Vice Principal, Science Faculty & HOD`) |
+| `HOD_Role_Designation` | Role/title (e.g., `HOD`, `Rector`, `Vice Principal, Science Faculty & HOD`) |
 | `Department_Name` | Canonical English department name |
 | `Department_Name_MR` | Marathi department label shown when Marathi UI is active |
 | `Sheet_Department_Aliases` | Comma-separated raw spellings in `Form responses 1` (e.g., `Commerce,COMMERCE` or `Girls Hostel,Hostel Girls,Hostel`) |
