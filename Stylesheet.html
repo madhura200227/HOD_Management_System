@@ -942,29 +942,58 @@
     .form-grid {
       grid-template-columns: 1fr;
     }
+
     .form-field-wide {
       grid-column: span 1;
     }
+
     .meta-strip {
       grid-template-columns: 1fr;
     }
+
     .activity-row {
       grid-template-columns: 32px 1fr;
     }
+
     .activity-input-col {
       grid-column: 2;
       max-width: 210px;
     }
+
     .inst-college {
       font-size: 1.05rem;
     }
   }
 
-  /* Print Receipt Styling */
+  .print-only-dept {
+    display: none;
+  }
+
+  /* Print Receipt & Multi-Page Department PDF Styling */
   @media print {
     body {
       background: #ffffff;
     }
+
+    body.printing-dept-report .app-shell {
+      display: none !important;
+    }
+
+    body.printing-dept-report #hodFullReportPrintArea {
+      display: block !important;
+      padding: 12px 16px;
+    }
+
+    .dept-page-break {
+      break-before: page;
+      page-break-before: always;
+    }
+
+    .dept-single-page {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
     .header-controls,
     #workDistForm,
     .history-card,
@@ -973,6 +1002,7 @@
     #loadingBanner {
       display: none !important;
     }
+
     .receipt-card {
       border: 1px solid #999 !important;
       box-shadow: none !important;

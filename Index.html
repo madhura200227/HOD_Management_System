@@ -77,7 +77,11 @@
           <div class="receipt-actions">
             <button type="button" id="downloadPdfBtn" class="btn-secondary" onclick="downloadSubmissionPdf()"
               data-i18n="downloadPdfBtn">
-              Download PDF Report
+              Download Employee PDF
+            </button>
+            <button type="button" id="receiptDeptPdfBtn" class="btn-secondary" onclick="downloadHodDepartmentPdf()"
+              data-i18n="exportHodPdfBtn">
+              Download Dept PDF Report
             </button>
             <button type="button" class="btn-secondary" onclick="window.print()" data-i18n="printReceiptBtn">
               Print / Save PDF
@@ -147,20 +151,10 @@
                   <span class="req">*</span>
                 </label>
                 <div class="search-input-wrap">
-                  <input
-                    type="text"
-                    id="employeeSearchInput"
-                    class="search-input"
-                    autocomplete="off"
-                    placeholder="Search employee by name, biometric no., designation, or department..."
-                  />
-                  <button
-                    type="button"
-                    id="clearEmpSearchBtn"
-                    class="search-clear-btn hidden"
-                    onclick="clearEmployeeSearch()"
-                    aria-label="Clear search"
-                  >&times;</button>
+                  <input type="text" id="employeeSearchInput" class="search-input" autocomplete="off"
+                    placeholder="Search employee by name, biometric no., designation, or department..." />
+                  <button type="button" id="clearEmpSearchBtn" class="search-clear-btn hidden"
+                    onclick="clearEmployeeSearch()" aria-label="Clear search">&times;</button>
                 </div>
                 <select id="employeeSelect" name="employeeRecordId" required>
                   <option value="">-- Select Employee --</option>
@@ -379,9 +373,17 @@
             <button type="button" class="btn-secondary btn-sm" onclick="refreshHistory()" data-i18n="reloadHistoryBtn">
               Reload
             </button>
+            <button type="button" id="exportHodPdfBtn" class="btn-secondary btn-sm" onclick="downloadHodDepartmentPdf()"
+              data-i18n="exportHodPdfBtn">
+              Download Dept PDF Report
+            </button>
+            <button type="button" id="printHodPdfBtn" class="btn-secondary btn-sm" onclick="printHodDepartmentReport()"
+              data-i18n="printHodPdfBtn">
+              Print / Save Dept PDF
+            </button>
             <button type="button" id="exportAllExcelBtn" class="btn-excel btn-sm" onclick="downloadAllCommittedExcel()"
               data-i18n="exportAllExcelBtn">
-              Export All to Excel (.xlsx)
+              Export Dept Excel (.xlsx)
             </button>
           </div>
         </div>
@@ -414,6 +416,9 @@
       </p>
     </footer>
   </div>
+
+  <!-- Hidden Multi-Page Department PDF Print Container -->
+  <div id="hodFullReportPrintArea" class="print-only-dept" aria-hidden="true"></div>
 
   <?!= include('JavaScript'); ?>
 </body>

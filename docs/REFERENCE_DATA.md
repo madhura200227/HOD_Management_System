@@ -36,9 +36,12 @@ This document serves as the permanent reference for the two source PDFs, Google 
    - **Weekly / Regular Duties:** Maximum **100 hours** (`MAX_WEEKLY_HOURS = 100`).
    - **Sessional / Annual Duties:** **No upper limit** (`MAX_SESSIONAL_HOURS = 0`).
    - **Work Distribution Period:** Hidden from the UI form/tables and defaults silently to `DEFAULT_WORK_PERIOD` from `Config`.
-5. **PDF Report & Excel (`.xlsx`) Export:**
-   - After submitting a complete form, an official bilingual **Work Distribution Report** is displayed with **Employee & HOD signature lines**, **Download PDF Report** (`exportSubmissionPdf`), **Print / Save PDF** (`window.print()` with `Noto Sans Devanagari`), and **Download Excel (`.xlsx`)** (`exportSubmissionExcel`).
-   - Committed submissions in Google Sheets can also be exported as a 2-sheet `.xlsx` workbook (`Work_Submissions` + `Activity_Details`) via **Export All to Excel (`.xlsx`)** (`exportAllCommittedExcel`).
+5. **Per-HOD Privacy & Multi-Page Department PDF Report / Excel (`.xlsx`) Export:**
+   - **Recent Saved Submissions** (`getRecentSubmissions` & `exportAllCommittedExcel`) are strictly scoped to the **selected HOD** so each HOD only sees and exports their own department's filled data.
+   - **Department PDF Report** (`exportHodDepartmentPdf` & `printHodDepartmentReport`):
+     - **Page 1:** Summary table of all saved employee submissions for that HOD's department(s) with totals and HOD signature.
+     - **Pages 2..N+1:** Continues immediately with one dedicated single-page report for each submitted employee.
+   - Single-employee receipts also support **Download Employee PDF**, **Print / Save PDF**, and **Download Excel (`.xlsx`)**.
 
 ---
 

@@ -49,9 +49,10 @@ HOD_Management_System/
    - Required fields, finite non-negative numeric checks, configurable per-activity and total hour limits (`Config` tab), server-side verification against `HOD_Department_Map`, `Employee_Master`, and `Work_Activities`, `LockService` concurrency protection, and duplicate-submission prevention per `(Biometric, Employee, Department, Work Period)`.
 6. **Append-Only Historical Storage & Audit Log**
    - Appends every submission to `Work_Submissions` (summary + JSON/text breakdown) and `Submission_Activity_Details` (normalized per-activity rows). Never overwrites existing records or `Form responses 1`.
-7. **PDF Report & Excel (`.xlsx`) Export**
-   - After submitting a complete form, displays an official bilingual report with **Download PDF Report**, **Print / Save PDF** (native Devanagari support), and **Download Excel (`.xlsx`)** buttons.
-   - Includes **Export All to Excel (`.xlsx`)** in the committed history panel to export `Work_Submissions` and `Activity_Details` directly as a multi-sheet `.xlsx` workbook.
+7. **Per-HOD Privacy, Multi-Page PDF Report & Excel (`.xlsx`) Export**
+   - **Recent Saved Submissions** and exports are strictly scoped to the **selected HOD**, so every HOD sees only their own submitted records.
+   - **Department PDF Report** (`exportHodDepartmentPdf` & `printHodDepartmentReport`): **Page 1** contains the summary table of all saved submissions for that HOD's department(s), followed immediately by **one dedicated single-page report per employee** (`Pages 2..N+1`).
+   - Individual receipts also provide **Download Employee PDF**, **Print / Save PDF**, and **Download Excel (`.xlsx`)**.
 
 ---
 
@@ -120,8 +121,8 @@ Create/replace the following files in the Apps Script editor using the exact nam
    - Enter large Sessional hours (e.g., `150` hrs on a `Lab Attendant` sessional duty with valid weekly `<= 100` hrs) -> verify it succeeds (Sessional has no limit).
 4. **Bilingual Switching:**
    - Toggle `English` <-> `मराठी` after entering hours -> verify UI translates cleanly while preserving selections and entered hours.
-5. **Submission, Persistence, PDF Report & Excel Export:**
-   - Submit valid hours -> verify the **Official Work Distribution Report** displays `Submission ID`, server-computed totals, remarks, signature lines, and a new row appears in `Work_Submissions` and `Submission_Activity_Details` plus the UI's Recent Submissions table.
-   - Click **Download PDF Report** / **Print / Save PDF** and **Download Excel (`.xlsx`)** on the report, and **Export All to Excel (`.xlsx`)** in the history panel -> verify clean downloads.
+5. **Per-HOD Submissions, Multi-Page Department PDF Report & Excel Export:**
+   - Verify **Your Saved Submissions** is empty until an HOD is selected, and once selected, shows **only** that HOD's own submitted records.
+   - Click **Download Dept PDF Report** / **Print / Save Dept PDF** -> verify **Page 1** shows the summary table of all saved employees for that HOD/department, followed by individual single-page reports for each submitted employee (`Pages 2..N+1`).
+   - Click **Export Dept Excel (`.xlsx`)** -> verify only that HOD's committed records are exported.
    - Attempt to submit the exact same employee + department + period again -> verify duplicate prevention error appears with the existing `Submission ID`.
-   - Change the Work Period (e.g. `Academic Term I (2026-27)`) and submit -> verify historical record is preserved and new row is appended.

@@ -99,8 +99,6 @@ function getInitialAppData() {
     ensureWorkbookReady_(ss);
 
     var masterData = getCachedMasterData_(ss);
-    var recentLimit = Number(masterData.config.RECENT_SUBMISSIONS_LIMIT || 25);
-    var recentSubmissions = readRecentSubmissions_(ss, '', recentLimit);
 
     return {
       ok: true,
@@ -110,7 +108,7 @@ function getInitialAppData() {
         employees: masterData.employees,
         activitiesByCategory: masterData.activitiesByCategory,
         supportedCategories: SUPPORTED_WORK_CATEGORIES,
-        recentSubmissions: recentSubmissions,
+        recentSubmissions: [],
         currentUserEmail: getSafeActiveUserEmail_()
       }
     };
@@ -144,16 +142,19 @@ function getEmployeesByDepartment(departmentName) {
 }
 
 /**
- * Fetches live recent submissions (optionally filtered by department).
+ * Fetches live recent submissions strictly scoped to the selected HOD (and optional department).
  *
+ * @param {string} hodName
  * @param {string} departmentFilter
  */
-function getRecentSubmissions(departmentFilter) {
+function getRecentSubmissions(hodName, departmentFilter) {
   try {
+    var cleanHod = normalizeSpaces_(hodName);
+    if (!cleanHod) {
+      return { ok: true, recentSubmissions: [] };
+    }
     var ss = getWorkbook_();
-    var config = readConfigMapDirect_(ss);
-    var limit = Number(config.RECENT_SUBMISSIONS_LIMIT || 25);
-    var rows = readRecentSubmissions_(ss, departmentFilter || '', limit);
+    var rows = readRecentSubmissions_(ss, cleanHod, departmentFilter || '', 500);
     return { ok: true, recentSubmissions: rows };
   } catch (err) {
     return { ok: false, messageEn: err.message, messageMr: err.message };
@@ -498,8 +499,7 @@ function submitWorkDistribution(payload) {
       detailSheet.getRange(nextDetailRow, 1, detailRows.length, detailRows[0].length).setValues(detailRows);
     }
 
-    var recentLimit = Number(config.RECENT_SUBMISSIONS_LIMIT || 25);
-    var updatedRecent = readRecentSubmissions_(ss, '', recentLimit);
+    var updatedRecent = readRecentSubmissions_(ss, hodMatch.hodName, '', 500);
 
     return {
       ok: true,
@@ -728,20 +728,28 @@ function readActivitiesDirect_(ss) {
 }
 
 /**
- * Reads recent historical submissions (newest first) from Work_Submissions.
+ * Reads active historical submissions (newest first) strictly for a specific HOD.
  * @private
  */
-function readRecentSubmissions_(ss, departmentFilter, limit) {
+function readRecentSubmissions_(ss, hodFilter, departmentFilter, limit) {
   var sheet = ss.getSheetByName(SHEET_NAMES.SUBMISSIONS);
-  if (!sheet || sheet.getLastRow() <= 1) return [];
+  var hodTarget = normalizeSpaces_(hodFilter).toLowerCase();
+  if (!sheet || sheet.getLastRow() <= 1 || !hodTarget) return [];
 
   var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
   var values = sheet.getDataRange().getValues();
   var deptTarget = normalizeSpaces_(departmentFilter).toLowerCase();
+  var maxRows = limit || 500;
   var out = [];
 
   for (var i = values.length - 1; i >= 1; i--) {
     var row = values[i];
+    var status = normalizeSpaces_(row[19]).toUpperCase();
+    if (status === 'VOID' || status === 'CANCELLED') continue;
+
+    var rowHod = normalizeSpaces_(row[3]);
+    if (rowHod.toLowerCase() !== hodTarget) continue;
+
     var dept = normalizeSpaces_(row[5]);
     if (deptTarget && dept.toLowerCase() !== deptTarget) continue;
 
@@ -750,12 +758,21 @@ function readRecentSubmissions_(ss, departmentFilter, limit) {
       ? Utilities.formatDate(ts, tz, 'dd/MM/yyyy HH:mm')
       : String(ts || '');
 
+    var breakdown = [];
+    try {
+      breakdown = JSON.parse(String(row[15] || '[]'));
+    } catch (e) {
+      breakdown = [];
+    }
+
     out.push({
       submissionId: normalizeSpaces_(row[0]),
       timestamp: tsText,
       workPeriod: normalizeSpaces_(row[2]),
-      hodName: normalizeSpaces_(row[3]),
+      hodName: rowHod,
+      hodRole: normalizeSpaces_(row[4]),
       department: dept,
+      employeeRecordId: normalizeSpaces_(row[6]),
       employeeName: normalizeSpaces_(row[7]),
       biometricNo: normalizeSpaces_(row[8]),
       rawDesignation: normalizeSpaces_(row[9]),
@@ -763,12 +780,14 @@ function readRecentSubmissions_(ss, departmentFilter, limit) {
       regularHoursTotal: Number(row[11] || 0),
       sessionalHoursTotal: Number(row[12] || 0),
       totalWorkingHours: Number(row[13] || 0),
+      remarks: normalizeSpaces_(row[16]),
       status: normalizeSpaces_(row[19]) || 'SUBMITTED',
       inTime: normalizeSpaces_(row[20]),
-      outTime: normalizeSpaces_(row[21])
+      outTime: normalizeSpaces_(row[21]),
+      breakdown: breakdown
     });
 
-    if (out.length >= limit) break;
+    if (out.length >= maxRows) break;
   }
   return out;
 }
@@ -1071,16 +1090,86 @@ function exportSubmissionExcel(submissionId) {
 }
 
 /**
- * Exports all committed submissions (and normalized activity details) as a multi-sheet .xlsx workbook.
+ * Generates a multi-page Department PDF Report for the selected HOD:
+ *  - Page 1: Summary table of all saved employee submissions for that HOD's department(s)
+ *  - Page 2..N+1: One dedicated single-page report per employee submission
  *
+ * @param {string} hodName
  * @param {string} departmentFilter Optional department filter
  */
-function exportAllCommittedExcel(departmentFilter) {
+function exportHodDepartmentPdf(hodName, departmentFilter) {
   try {
+    var cleanHod = normalizeSpaces_(hodName);
+    if (!cleanHod) {
+      return {
+        ok: false,
+        messageEn: 'Please select an HOD first to generate the Department PDF report.',
+        messageMr: 'विभाग पीडीएफ अहवाल तयार करण्यासाठी कृपया प्रथम विभागप्रमुख निवडा.'
+      };
+    }
+
+    var ss = getWorkbook_();
+    ensureWorkbookReady_(ss);
+    var submissions = readRecentSubmissions_(ss, cleanHod, departmentFilter || '', 500);
+    if (submissions.length === 0) {
+      return {
+        ok: false,
+        messageEn: 'No saved submissions found for ' + cleanHod + '.',
+        messageMr: cleanHod + ' यांच्यासाठी कोणतीही जतन केलेली नोंद आढळली नाही.'
+      };
+    }
+
+    // Order chronologically (oldest to newest) for official department report pages
+    var ordered = submissions.slice().reverse();
+    var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
+    var generatedOn = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
+    var stamp = Utilities.formatDate(new Date(), tz, 'yyyyMMdd_HHmm');
+    var safeHodSlug = cleanHod.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
+
+    var html = buildHodDepartmentPdfHtml_(cleanHod, departmentFilter || '', ordered, generatedOn);
+    var pdfBlob = HtmlService.createHtmlOutput(html)
+      .getAs('application/pdf')
+      .setName('SP_College_Dept_Report_' + safeHodSlug + '_' + stamp + '.pdf');
+
+    return {
+      ok: true,
+      fileName: pdfBlob.getName(),
+      mimeType: 'application/pdf',
+      base64Data: Utilities.base64Encode(pdfBlob.getBytes())
+    };
+  } catch (err) {
+    Logger.log('exportHodDepartmentPdf error: ' + err.stack);
+    return {
+      ok: false,
+      messageEn: 'Failed to generate Department PDF report: ' + err.message,
+      messageMr: 'विभाग पीडीएफ अहवाल तयार करताना त्रुटी आली: ' + err.message
+    };
+  }
+}
+
+/**
+ * Exports all committed submissions strictly for the selected HOD (and optional department)
+ * as a multi-sheet .xlsx workbook.
+ *
+ * @param {string} hodName
+ * @param {string} departmentFilter Optional department filter
+ */
+function exportAllCommittedExcel(hodName, departmentFilter) {
+  try {
+    var cleanHod = normalizeSpaces_(hodName);
+    if (!cleanHod) {
+      return {
+        ok: false,
+        messageEn: 'Please select an HOD first to export your department Excel file.',
+        messageMr: 'तुमच्या विभागाची एक्सेल फाइल काढण्यासाठी कृपया प्रथम विभागप्रमुख निवडा.'
+      };
+    }
+
     var ss = getWorkbook_();
     ensureWorkbookReady_(ss);
 
     var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
+    var hodTarget = cleanHod.toLowerCase();
     var deptTarget = normalizeSpaces_(departmentFilter).toLowerCase();
 
     var subSheet = ss.getSheetByName(SHEET_NAMES.SUBMISSIONS);
@@ -1092,6 +1181,10 @@ function exportAllCommittedExcel(departmentFilter) {
       filteredSubs.push(subValues[0]);
       for (var i = 1; i < subValues.length; i++) {
         var row = subValues[i].slice();
+        var status = normalizeSpaces_(row[19]).toUpperCase();
+        if (status === 'VOID' || status === 'CANCELLED') continue;
+        var rowHod = normalizeSpaces_(row[3]).toLowerCase();
+        if (rowHod !== hodTarget) continue;
         var dept = normalizeSpaces_(row[5]);
         if (deptTarget && dept.toLowerCase() !== deptTarget) continue;
         if (row[1] instanceof Date) {
@@ -1111,7 +1204,7 @@ function exportAllCommittedExcel(departmentFilter) {
       for (var j = 1; j < detValues.length; j++) {
         var dRow = detValues[j].slice();
         var subId = normalizeSpaces_(dRow[1]);
-        if (deptTarget && !allowedIds[subId]) continue;
+        if (!allowedIds[subId]) continue;
         if (dRow[2] instanceof Date) {
           dRow[2] = Utilities.formatDate(dRow[2], tz, 'dd/MM/yyyy HH:mm:ss');
         }
@@ -1122,13 +1215,14 @@ function exportAllCommittedExcel(departmentFilter) {
     if (filteredSubs.length <= 1) {
       return {
         ok: false,
-        messageEn: 'No committed submissions found to export.',
-        messageMr: 'निर्यात करण्यासाठी कोणतीही जतन केलेली नोंद आढळली नाही.'
+        messageEn: 'No committed submissions found for ' + cleanHod + '.',
+        messageMr: cleanHod + ' यांच्यासाठी कोणतीही जतन केलेली नोंद आढळली नाही.'
       };
     }
 
     var stamp = Utilities.formatDate(new Date(), tz, 'yyyyMMdd_HHmm');
-    var fileName = 'SP_College_Work_Distribution_' + stamp + '.xlsx';
+    var safeHodSlug = cleanHod.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
+    var fileName = 'SP_College_' + safeHodSlug + '_' + stamp + '.xlsx';
     var xlsxBlob = buildXlsxBlob_(
       [
         { name: 'Work_Submissions', rows: filteredSubs, colWidths: [24, 20, 24, 26, 24, 24, 16, 28, 16, 18, 18, 16, 16, 16, 48, 36, 28, 12, 26, 12, 14, 14] },
@@ -1209,10 +1303,36 @@ function findSubmissionById_(ss, submissionId) {
 }
 
 /**
- * Builds institutional HTML for server-side PDF conversion.
+ * Shared PDF stylesheet for single-employee and multi-page department PDF reports.
  * @private
  */
-function buildSubmissionReportHtml_(sub) {
+function getReportPdfCss_() {
+  return (
+    'body{font-family:Arial,Helvetica,sans-serif;color:#1f2937;font-size:10.5px;margin:20px;}' +
+    '.page-break{page-break-before:always;}' +
+    '.single-page{page-break-inside:avoid;}' +
+    '.hdr{border-bottom:3px solid #7A1C24;padding-bottom:8px;margin-bottom:12px;}' +
+    '.hdr h1{margin:2px 0;font-size:15px;color:#581118;}' +
+    '.hdr p{margin:2px 0;font-size:10.5px;color:#4b5563;}' +
+    '.meta{width:100%;border-collapse:collapse;margin-bottom:12px;}' +
+    '.meta td{border:1px solid #d1d5db;padding:5px 7px;vertical-align:top;}' +
+    '.meta td.lbl{background:#f9ebec;font-weight:bold;width:20%;color:#581118;}' +
+    '.tbl{width:100%;border-collapse:collapse;margin-bottom:12px;}' +
+    '.tbl th{background:#7A1C24;color:#fff;padding:6px 7px;text-align:left;border:1px solid #7A1C24;font-size:10px;}' +
+    '.tbl td{border:1px solid #d1d5db;padding:5px 7px;vertical-align:top;font-size:10px;}' +
+    '.tbl tfoot td{background:#f9ebec;font-weight:bold;color:#581118;}' +
+    '.totals{background:#f8fafc;border:1.5px solid #7A1C24;padding:9px 11px;margin-bottom:18px;}' +
+    '.sigs{width:100%;margin-top:26px;border-collapse:collapse;}' +
+    '.sigs td{width:50%;padding-top:24px;text-align:center;font-size:10.5px;}' +
+    '.sig-line{border-top:1px solid #374151;width:72%;margin:0 auto 4px;}'
+  );
+}
+
+/**
+ * Builds the inner HTML for a single employee's one-page PDF report.
+ * @private
+ */
+function buildSingleEmployeeReportBodyHtml_(sub) {
   var rowsHtml = '';
   for (var i = 0; i < sub.breakdown.length; i++) {
     var item = sub.breakdown[i];
@@ -1221,32 +1341,17 @@ function buildSubmissionReportHtml_(sub) {
       '<td style="text-align:center;">' + (i + 1) + '</td>' +
       '<td>' + escapeHtml_(item.sectionType) + '</td>' +
       '<td><strong>' + escapeHtml_(item.activityEn) + '</strong><br/>' +
-      '<span style="color:#4b5563;font-size:10px;">' + escapeHtml_(item.activityMr) + '</span></td>' +
+      '<span style="color:#4b5563;font-size:9.5px;">' + escapeHtml_(item.activityMr) + '</span></td>' +
       '<td style="text-align:right;font-weight:bold;">' + Number(item.hours || 0).toFixed(2) + '</td>' +
       '</tr>';
   }
 
   return (
-    '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
-    'body{font-family:Arial,Helvetica,sans-serif;color:#1f2937;font-size:11px;margin:22px;}' +
-    '.hdr{border-bottom:3px solid #7A1C24;padding-bottom:10px;margin-bottom:14px;}' +
-    '.hdr h1{margin:2px 0;font-size:16px;color:#581118;}' +
-    '.hdr p{margin:2px 0;font-size:11px;color:#4b5563;}' +
-    '.meta{width:100%;border-collapse:collapse;margin-bottom:14px;}' +
-    '.meta td{border:1px solid #d1d5db;padding:6px 8px;vertical-align:top;}' +
-    '.meta td.lbl{background:#f9ebec;font-weight:bold;width:22%;color:#581118;}' +
-    '.tbl{width:100%;border-collapse:collapse;margin-bottom:14px;}' +
-    '.tbl th{background:#7A1C24;color:#fff;padding:7px 8px;text-align:left;border:1px solid #7A1C24;font-size:11px;}' +
-    '.tbl td{border:1px solid #d1d5db;padding:6px 8px;vertical-align:top;}' +
-    '.totals{background:#f8fafc;border:1.5px solid #7A1C24;padding:10px 12px;margin-bottom:24px;}' +
-    '.sigs{width:100%;margin-top:34px;border-collapse:collapse;}' +
-    '.sigs td{width:50%;padding-top:28px;text-align:center;font-size:11px;}' +
-    '.sig-line{border-top:1px solid #374151;width:72%;margin:0 auto 4px;}' +
-    '</style></head><body>' +
+    '<div class="single-page">' +
     '<div class="hdr">' +
     '<p style="color:#93242e;font-weight:bold;">Shikshana Prasaraka Mandali\'s</p>' +
     '<h1>Sir Parashurambhau College, Pune (Empowered Autonomous)</h1>' +
-    '<p>Official Non-Teaching Employee Work Distribution Report</p>' +
+    '<p>Official Non-Teaching Employee Work Distribution Report — Individual Sheet</p>' +
     '</div>' +
     '<table class="meta">' +
     '<tr><td class="lbl">Submission ID</td><td>' + escapeHtml_(sub.submissionId) + '</td><td class="lbl">Timestamp</td><td>' + escapeHtml_(sub.timestamp) + '</td></tr>' +
@@ -1254,21 +1359,124 @@ function buildSubmissionReportHtml_(sub) {
     '<tr><td class="lbl">Employee Name</td><td>' + escapeHtml_(sub.employeeName) + '</td><td class="lbl">Biometric No</td><td>' + escapeHtml_(sub.biometricNo) + '</td></tr>' +
     '<tr><td class="lbl">Designation</td><td>' + escapeHtml_(sub.rawDesignation) + '</td><td class="lbl">Work Category</td><td>' + escapeHtml_(sub.workCategory) + '</td></tr>' +
     '<tr><td class="lbl">In Time</td><td>' + escapeHtml_(sub.inTime || '-') + '</td><td class="lbl">Out Time</td><td>' + escapeHtml_(sub.outTime || '-') + '</td></tr>' +
-    '<tr><td class="lbl">Status</td><td colspan="3">' + escapeHtml_(sub.status) + '</td></tr>' +
     '</table>' +
     '<table class="tbl"><thead><tr><th style="width:6%;">#</th><th style="width:14%;">Section</th><th>Work Activity</th><th style="width:14%;text-align:right;">Hours</th></tr></thead><tbody>' +
     rowsHtml +
     '</tbody></table>' +
     '<div class="totals">' +
-    '<strong>Regular Subtotal:</strong> ' + Number(sub.regularHoursTotal).toFixed(2) + ' hrs &nbsp;|&nbsp; ' +
+    '<strong>Weekly Subtotal:</strong> ' + Number(sub.regularHoursTotal).toFixed(2) + ' hrs &nbsp;|&nbsp; ' +
     '<strong>Sessional Subtotal:</strong> ' + Number(sub.sessionalHoursTotal).toFixed(2) + ' hrs &nbsp;|&nbsp; ' +
-    '<strong style="color:#581118;font-size:13px;">Total Working Hours: ' + Number(sub.totalWorkingHours).toFixed(2) + ' hrs</strong>' +
-    (sub.remarks ? '<br/><span style="display:inline-block;margin-top:6px;"><strong>Remarks:</strong> ' + escapeHtml_(sub.remarks) + '</span>' : '') +
+    '<strong style="color:#581118;font-size:12px;">Total Working Hours: ' + Number(sub.totalWorkingHours).toFixed(2) + ' hrs</strong>' +
+    (sub.remarks ? '<br/><span style="display:inline-block;margin-top:5px;"><strong>Remarks:</strong> ' + escapeHtml_(sub.remarks) + '</span>' : '') +
     '</div>' +
     '<table class="sigs"><tr>' +
     '<td><div class="sig-line"></div>Employee Signature<br/>(' + escapeHtml_(sub.employeeName) + ')</td>' +
     '<td><div class="sig-line"></div>HOD / Authority Signature<br/>(' + escapeHtml_(sub.hodName) + ')</td>' +
     '</tr></table>' +
+    '</div>'
+  );
+}
+
+/**
+ * Builds institutional HTML for a single submission PDF report.
+ * @private
+ */
+function buildSubmissionReportHtml_(sub) {
+  return (
+    '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
+    getReportPdfCss_() +
+    '</style></head><body>' +
+    buildSingleEmployeeReportBodyHtml_(sub) +
+    '</body></html>'
+  );
+}
+
+/**
+ * Builds multi-page institutional HTML for an HOD's Department PDF report:
+ * Page 1 = Summary table of all employees submitted by that HOD/department;
+ * Pages 2..N+1 = Individual single-page report for each employee.
+ * @private
+ */
+function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, generatedOn) {
+  var totalWeekly = 0;
+  var totalSessional = 0;
+  var totalGrand = 0;
+  var deptSet = {};
+  var summaryRowsHtml = '';
+
+  for (var i = 0; i < submissions.length; i++) {
+    var s = submissions[i];
+    totalWeekly = roundHours_(totalWeekly + Number(s.regularHoursTotal || 0));
+    totalSessional = roundHours_(totalSessional + Number(s.sessionalHoursTotal || 0));
+    totalGrand = roundHours_(totalGrand + Number(s.totalWorkingHours || 0));
+    if (s.department) deptSet[s.department] = true;
+
+    summaryRowsHtml +=
+      '<tr>' +
+      '<td style="text-align:center;">' + (i + 1) + '</td>' +
+      '<td>' + escapeHtml_(s.submissionId) + '</td>' +
+      '<td>' + escapeHtml_(s.timestamp) + '</td>' +
+      '<td>' + escapeHtml_(s.department) + '</td>' +
+      '<td><strong>' + escapeHtml_(s.employeeName) + '</strong><br/><span style="color:#4b5563;">Bio: ' + escapeHtml_(s.biometricNo) + '</span></td>' +
+      '<td>' + escapeHtml_(s.rawDesignation) + '</td>' +
+      '<td>' + escapeHtml_((s.inTime || '-') + ' / ' + (s.outTime || '-')) + '</td>' +
+      '<td style="text-align:right;">' + Number(s.regularHoursTotal || 0).toFixed(2) + '</td>' +
+      '<td style="text-align:right;">' + Number(s.sessionalHoursTotal || 0).toFixed(2) + '</td>' +
+      '<td style="text-align:right;font-weight:bold;">' + Number(s.totalWorkingHours || 0).toFixed(2) + '</td>' +
+      '</tr>';
+  }
+
+  var deptLabel = departmentFilter || Object.keys(deptSet).join(', ') || '-';
+
+  var page1Html =
+    '<div class="single-page">' +
+    '<div class="hdr">' +
+    '<p style="color:#93242e;font-weight:bold;">Shikshana Prasaraka Mandali\'s</p>' +
+    '<h1>Sir Parashurambhau College, Pune (Empowered Autonomous)</h1>' +
+    '<p>Department Work Distribution Summary Report — All Saved Employees</p>' +
+    '</div>' +
+    '<table class="meta">' +
+    '<tr><td class="lbl">HOD / Authority</td><td>' + escapeHtml_(hodName) + '</td><td class="lbl">Department(s)</td><td>' + escapeHtml_(deptLabel) + '</td></tr>' +
+    '<tr><td class="lbl">Total Employees</td><td>' + submissions.length + '</td><td class="lbl">Generated On</td><td>' + escapeHtml_(generatedOn) + '</td></tr>' +
+    '</table>' +
+    '<table class="tbl">' +
+    '<thead><tr>' +
+    '<th style="width:4%;">#</th>' +
+    '<th>Submission ID</th>' +
+    '<th>Date/Time</th>' +
+    '<th>Department</th>' +
+    '<th>Employee (Biometric)</th>' +
+    '<th>Designation</th>' +
+    '<th>In / Out</th>' +
+    '<th style="text-align:right;">Weekly</th>' +
+    '<th style="text-align:right;">Sessional</th>' +
+    '<th style="text-align:right;">Total Hrs</th>' +
+    '</tr></thead>' +
+    '<tbody>' + summaryRowsHtml + '</tbody>' +
+    '<tfoot><tr>' +
+    '<td colspan="7" style="text-align:right;">DEPARTMENT TOTALS</td>' +
+    '<td style="text-align:right;">' + totalWeekly.toFixed(2) + '</td>' +
+    '<td style="text-align:right;">' + totalSessional.toFixed(2) + '</td>' +
+    '<td style="text-align:right;">' + totalGrand.toFixed(2) + '</td>' +
+    '</tr></tfoot>' +
+    '</table>' +
+    '<table class="sigs"><tr>' +
+    '<td></td>' +
+    '<td><div class="sig-line"></div>HOD / Authority Signature<br/>(' + escapeHtml_(hodName) + ')</td>' +
+    '</tr></table>' +
+    '</div>';
+
+  var individualPagesHtml = '';
+  for (var k = 0; k < submissions.length; k++) {
+    individualPagesHtml += '<div class="page-break"></div>' + buildSingleEmployeeReportBodyHtml_(submissions[k]);
+  }
+
+  return (
+    '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
+    getReportPdfCss_() +
+    '</style></head><body>' +
+    page1Html +
+    individualPagesHtml +
     '</body></html>'
   );
 }

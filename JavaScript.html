@@ -36,10 +36,12 @@
       loadingData: 'Loading master database from Google Sheets...',
       savedBadge: 'Committed to Google Sheets',
       receiptTitle: 'Official Work Distribution Report',
-      downloadPdfBtn: 'Download PDF Report',
+      downloadPdfBtn: 'Download Employee PDF',
+      exportHodPdfBtn: 'Download Dept PDF Report',
+      printHodPdfBtn: 'Print / Save Dept PDF',
       printReceiptBtn: 'Print / Save PDF',
       downloadExcelBtn: 'Download Excel (.xlsx)',
-      exportAllExcelBtn: 'Export All to Excel (.xlsx)',
+      exportAllExcelBtn: 'Export Dept Excel (.xlsx)',
       generatingBtn: 'Generating...',
       empSignLabel: 'Employee Signature',
       hodSignLabel: 'HOD / Authority Signature',
@@ -78,10 +80,14 @@
       resetBtn: 'Reset Form',
       submitBtn: 'Submit Work Distribution',
       submittingBtn: 'Saving...',
-      historyTitle: 'Recent Saved Submissions',
-      historyDesc: 'Read-only audit log of historical submissions preserved in Google Sheets.',
+      historyTitle: 'Your Saved Submissions (HOD View)',
+      historyDesc: 'Shows only submissions recorded under the selected HOD and department(s).',
       filterDeptOnly: 'Selected department only',
       reloadHistoryBtn: 'Reload',
+      selectHodHistoryPrompt: 'Select an HOD / Authority above to view their saved submissions and generate the Department PDF report.',
+      errSelectHodFirst: 'Please select an HOD / Authority first.',
+      deptSummaryTitle: 'Department Work Distribution Summary Report — All Saved Employees',
+      deptTotalsLabel: 'DEPARTMENT TOTALS',
       thId: 'Submission ID',
       thTime: 'Timestamp',
       thDept: 'Department',
@@ -131,10 +137,12 @@
       loadingData: 'Google Sheets मधून मुख्य डेटाबेस लोड होत आहे...',
       savedBadge: 'Google Sheets मध्ये जतन झाले',
       receiptTitle: 'अधिकृत कार्य वाटप अहवाल (Report)',
-      downloadPdfBtn: 'पीडीएफ अहवाल डाउनलोड',
+      downloadPdfBtn: 'कर्मचारी पीडीएफ डाउनलोड',
+      exportHodPdfBtn: 'विभाग पीडीएफ अहवाल डाउनलोड',
+      printHodPdfBtn: 'विभाग PDF प्रिंट / सेव्ह करा',
       printReceiptBtn: 'प्रिंट / PDF सेव्ह करा',
       downloadExcelBtn: 'एक्सेल डाउनलोड (.xlsx)',
-      exportAllExcelBtn: 'सर्व डेटा एक्सेल (.xlsx) मध्ये काढा',
+      exportAllExcelBtn: 'विभाग एक्सेल (.xlsx) मध्ये काढा',
       generatingBtn: 'तयार होत आहे...',
       empSignLabel: 'कर्मचाऱ्याची स्वाक्षरी',
       hodSignLabel: 'विभागप्रमुख / प्राधिकृत स्वाक्षरी',
@@ -173,10 +181,14 @@
       resetBtn: 'फॉर्म रिकामा करा',
       submitBtn: 'कार्य वाटप जतन करा',
       submittingBtn: 'जतन होत आहे...',
-      historyTitle: 'अलीकडील जतन केलेल्या नोंदी',
-      historyDesc: 'Google Sheets मध्ये जतन केलेल्या ऐतिहासिक नोंदींचा तपशील (केवळ वाचनासाठी).',
+      historyTitle: 'तुमच्या जतन केलेल्या नोंदी (विभागप्रमुख)',
+      historyDesc: 'निवडलेल्या विभागप्रमुख आणि विभागांच्या जतन केलेल्या नोंदीच येथे दिसतात.',
       filterDeptOnly: 'फक्त निवडलेला विभाग दाखवा',
       reloadHistoryBtn: 'पुन्हा लोड करा',
+      selectHodHistoryPrompt: 'जतन केलेल्या नोंदी पाहण्यासाठी आणि विभागाचा पीडीएफ अहवाल तयार करण्यासाठी कृपया वरील विभागप्रमुख निवडा.',
+      errSelectHodFirst: 'कृपया प्रथम विभागप्रमुख / अधिकारी निवडा.',
+      deptSummaryTitle: 'विभाग कार्य वाटप एकत्रित अहवाल — सर्व जतन केलेले कर्मचारी',
+      deptTotalsLabel: 'विभाग एकूण तास',
       thId: 'नोंद क्र.',
       thTime: 'वेळ',
       thDept: 'विभाग',
@@ -407,6 +419,9 @@
     var hintEl = document.getElementById('hodRoleHint');
 
     resetDepartmentOnly();
+    APP_STATE.recentSubmissions = [];
+    renderRecentSubmissions();
+
     if (!hodName) {
       hintEl.textContent = '';
       return;
@@ -424,6 +439,7 @@
       document.getElementById('departmentSelect').value = matches[0].department;
       onDepartmentChange();
     }
+    refreshHistory();
   }
 
   function populateDepartmentDropdown(hodName, preserveDept) {
@@ -1030,124 +1046,7 @@
     var section = document.getElementById('receiptSection');
     var body = document.getElementById('receiptBody');
     body.innerHTML = '';
-
-    var banner = document.createElement('div');
-    banner.className = 'report-banner';
-    var bannerLeft = document.createElement('div');
-    var bannerTitle = document.createElement('h3');
-    bannerTitle.textContent = t('collegeName');
-    var bannerSub = document.createElement('p');
-    bannerSub.textContent = t('appTitle');
-    bannerLeft.appendChild(bannerTitle);
-    bannerLeft.appendChild(bannerSub);
-    var bannerRight = document.createElement('div');
-    var bannerId = document.createElement('strong');
-    bannerId.textContent = sub.submissionId;
-    bannerRight.appendChild(bannerId);
-    banner.appendChild(bannerLeft);
-    banner.appendChild(bannerRight);
-    body.appendChild(banner);
-
-    var metaGrid = document.createElement('div');
-    metaGrid.className = 'receipt-meta-grid';
-
-    var kvItems = [
-      [t('thId'), sub.submissionId],
-      [t('thTime'), sub.timestamp],
-      [t('hodLabel'), sub.hodName],
-      [t('deptLabel'), sub.department],
-      [t('empLabel'), sub.employeeName],
-      [t('bioLabel'), sub.biometricNo],
-      [t('desigLabel'), sub.rawDesignation + ' (' + sub.workCategory + ')'],
-      [t('thInOut'), (sub.inTime || '-') + ' — ' + (sub.outTime || '-')],
-      [t('grandTotalLabel'), Number(sub.totalWorkingHours).toFixed(2) + ' ' + t('hrsUnit')]
-    ];
-
-    kvItems.forEach(function (pair) {
-      var box = document.createElement('div');
-      box.className = 'receipt-kv';
-      var sp = document.createElement('span');
-      sp.textContent = pair[0];
-      var st = document.createElement('strong');
-      st.textContent = pair[1];
-      box.appendChild(sp);
-      box.appendChild(st);
-      metaGrid.appendChild(box);
-    });
-    body.appendChild(metaGrid);
-
-    var tableWrap = document.createElement('div');
-    tableWrap.className = 'table-wrap';
-    var table = document.createElement('table');
-    table.className = 'data-table';
-
-    var thead = document.createElement('thead');
-    var thLabels = APP_STATE.lang === 'mr'
-      ? ['#', 'काम (मराठी / इंग्रजी)', 'विभाग / प्रकार', 'तास']
-      : ['#', 'Activity (English / Marathi)', 'Section', 'Hours'];
-    var headTr = document.createElement('tr');
-    thLabels.forEach(function (lbl) {
-      var th = document.createElement('th');
-      th.textContent = lbl;
-      headTr.appendChild(th);
-    });
-    thead.appendChild(headTr);
-    table.appendChild(thead);
-
-    var tbody = document.createElement('tbody');
-    (sub.breakdown || []).forEach(function (item, idx) {
-      var tr = document.createElement('tr');
-      var td1 = document.createElement('td');
-      td1.textContent = String(idx + 1);
-      var td2 = document.createElement('td');
-      td2.textContent = APP_STATE.lang === 'mr'
-        ? item.activityMr + ' — ' + item.activityEn
-        : item.activityEn + ' — ' + item.activityMr;
-      var td3 = document.createElement('td');
-      td3.textContent = item.sectionType;
-      var td4 = document.createElement('td');
-      td4.textContent = Number(item.hours).toFixed(2) + ' ' + t('hrsUnit');
-      tr.appendChild(td1);
-      tr.appendChild(td2);
-      tr.appendChild(td3);
-      tr.appendChild(td4);
-      tbody.appendChild(tr);
-    });
-    table.appendChild(tbody);
-    tableWrap.appendChild(table);
-    body.appendChild(tableWrap);
-
-    if (sub.remarks) {
-      var remP = document.createElement('p');
-      remP.style.marginTop = '12px';
-      remP.style.fontSize = '0.88rem';
-      var remStrong = document.createElement('strong');
-      remStrong.textContent = t('remarksLabel') + ': ';
-      remP.appendChild(remStrong);
-      remP.appendChild(document.createTextNode(sub.remarks));
-      body.appendChild(remP);
-    }
-
-    var sigs = document.createElement('div');
-    sigs.className = 'report-signatures';
-    var sigEmp = document.createElement('div');
-    sigEmp.className = 'sig-box';
-    sigEmp.innerHTML = '<div class="sig-rule"></div>';
-    var empLbl = document.createElement('div');
-    empLbl.textContent = t('empSignLabel') + ' (' + sub.employeeName + ')';
-    sigEmp.appendChild(empLbl);
-
-    var sigHod = document.createElement('div');
-    sigHod.className = 'sig-box';
-    sigHod.innerHTML = '<div class="sig-rule"></div>';
-    var hodLbl = document.createElement('div');
-    hodLbl.textContent = t('hodSignLabel') + ' (' + sub.hodName + ')';
-    sigHod.appendChild(hodLbl);
-
-    sigs.appendChild(sigEmp);
-    sigs.appendChild(sigHod);
-    body.appendChild(sigs);
-
+    body.appendChild(buildReceiptBodyFragment(sub));
     section.classList.remove('hidden');
   }
 
@@ -1202,6 +1101,11 @@
   }
 
   function downloadAllCommittedExcel() {
+    var hodName = document.getElementById('hodSelect').value;
+    if (!hodName) {
+      showAlert('error', t('errTitle'), t('errSelectHodFirst'));
+      return;
+    }
     var btn = document.getElementById('exportAllExcelBtn');
     var origText = btn.textContent;
     btn.disabled = true;
@@ -1225,7 +1129,280 @@
         btn.textContent = origText;
         showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
       })
-      .exportAllCommittedExcel(dept);
+      .exportAllCommittedExcel(hodName, dept);
+  }
+
+  function downloadHodDepartmentPdf() {
+    var hodName = document.getElementById('hodSelect').value;
+    if (!hodName) {
+      showAlert('error', t('errTitle'), t('errSelectHodFirst'));
+      return;
+    }
+    var btn = document.getElementById('exportHodPdfBtn');
+    var receiptBtn = document.getElementById('receiptDeptPdfBtn');
+    var origText = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = t('generatingBtn'); }
+    if (receiptBtn) receiptBtn.disabled = true;
+
+    var deptOnly = document.getElementById('filterBySelectedDeptCheck').checked;
+    var dept = deptOnly ? document.getElementById('departmentSelect').value : '';
+
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (btn) { btn.disabled = false; btn.textContent = origText; }
+        if (receiptBtn) receiptBtn.disabled = false;
+        if (!res || !res.ok) {
+          showAlert('error', t('errTitle'), (res && (APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn)) || 'PDF export failed.');
+          return;
+        }
+        triggerBase64Download(res.fileName, res.mimeType, res.base64Data);
+      })
+      .withFailureHandler(function (err) {
+        if (btn) { btn.disabled = false; btn.textContent = origText; }
+        if (receiptBtn) receiptBtn.disabled = false;
+        showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
+      })
+      .exportHodDepartmentPdf(hodName, dept);
+  }
+
+  function printHodDepartmentReport() {
+    var hodName = document.getElementById('hodSelect').value;
+    if (!hodName) {
+      showAlert('error', t('errTitle'), t('errSelectHodFirst'));
+      return;
+    }
+    var rows = getFilteredHodSubmissions();
+    if (rows.length === 0) {
+      showAlert('error', t('errTitle'), t('noHistory'));
+      return;
+    }
+
+    // Order oldest-to-newest for multi-page report
+    var ordered = rows.slice().reverse();
+    var area = document.getElementById('hodFullReportPrintArea');
+    area.innerHTML = '';
+
+    // Page 1: Summary of all saved employees for this HOD / department
+    var page1 = document.createElement('div');
+    page1.className = 'dept-single-page';
+
+    var banner = document.createElement('div');
+    banner.className = 'report-banner';
+    var bLeft = document.createElement('div');
+    var bTitle = document.createElement('h3');
+    bTitle.textContent = t('collegeName');
+    var bSub = document.createElement('p');
+    bSub.textContent = t('deptSummaryTitle');
+    bLeft.appendChild(bTitle);
+    bLeft.appendChild(bSub);
+    var bRight = document.createElement('div');
+    bRight.innerHTML = '<strong>' + escapeClientHtml(hodName) + '</strong>';
+    banner.appendChild(bLeft);
+    banner.appendChild(bRight);
+    page1.appendChild(banner);
+
+    var summaryTableWrap = document.createElement('div');
+    summaryTableWrap.className = 'table-wrap';
+    var sumTable = document.createElement('table');
+    sumTable.className = 'data-table';
+    var sumHead = document.createElement('thead');
+    var sumHeaders = ['#', t('thId'), t('thTime'), t('thDept'), t('thEmp'), t('thDesig'), t('thInOut'), t('regularSubtotalLabel'), t('sessionalSubtotalLabel'), t('thHours')];
+    var hTr = document.createElement('tr');
+    sumHeaders.forEach(function (lbl) {
+      var th = document.createElement('th');
+      th.textContent = lbl;
+      hTr.appendChild(th);
+    });
+    sumHead.appendChild(hTr);
+    sumTable.appendChild(sumHead);
+
+    var sumBody = document.createElement('tbody');
+    var totW = 0, totS = 0, totG = 0;
+    ordered.forEach(function (s, idx) {
+      totW += Number(s.regularHoursTotal || 0);
+      totS += Number(s.sessionalHoursTotal || 0);
+      totG += Number(s.totalWorkingHours || 0);
+      var tr = document.createElement('tr');
+      var vals = [
+        String(idx + 1),
+        s.submissionId,
+        s.timestamp,
+        s.department,
+        s.employeeName + ' (' + s.biometricNo + ')',
+        s.rawDesignation,
+        (s.inTime || '-') + ' / ' + (s.outTime || '-'),
+        Number(s.regularHoursTotal || 0).toFixed(2),
+        Number(s.sessionalHoursTotal || 0).toFixed(2),
+        Number(s.totalWorkingHours || 0).toFixed(2) + ' ' + t('hrsUnit')
+      ];
+      vals.forEach(function (v) {
+        var td = document.createElement('td');
+        td.textContent = v;
+        tr.appendChild(td);
+      });
+      sumBody.appendChild(tr);
+    });
+    var footTr = document.createElement('tr');
+    footTr.style.fontWeight = 'bold';
+    footTr.style.background = '#f9ebec';
+    var fLabel = document.createElement('td');
+    fLabel.colSpan = 7;
+    fLabel.textContent = t('deptTotalsLabel') + ' (' + ordered.length + ')';
+    footTr.appendChild(fLabel);
+    [totW.toFixed(2), totS.toFixed(2), totG.toFixed(2) + ' ' + t('hrsUnit')].forEach(function (v) {
+      var td = document.createElement('td');
+      td.textContent = v;
+      footTr.appendChild(td);
+    });
+    sumBody.appendChild(footTr);
+    sumTable.appendChild(sumBody);
+    summaryTableWrap.appendChild(sumTable);
+    page1.appendChild(summaryTableWrap);
+
+    var p1Sig = document.createElement('div');
+    p1Sig.className = 'report-signatures';
+    p1Sig.innerHTML = '<div></div><div class="sig-box"><div class="sig-rule"></div><div>' + escapeClientHtml(t('hodSignLabel') + ' (' + hodName + ')') + '</div></div>';
+    page1.appendChild(p1Sig);
+    area.appendChild(page1);
+
+    // Pages 2..N+1: One dedicated page per employee submission
+    ordered.forEach(function (sub) {
+      var empPage = document.createElement('div');
+      empPage.className = 'dept-page-break dept-single-page';
+      empPage.appendChild(buildReceiptBodyFragment(sub));
+      area.appendChild(empPage);
+    });
+
+    document.body.classList.add('printing-dept-report');
+    var cleanup = function () {
+      document.body.classList.remove('printing-dept-report');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    setTimeout(cleanup, 1500);
+  }
+
+  function escapeClientHtml(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function buildReceiptBodyFragment(sub) {
+    var wrap = document.createElement('div');
+    var banner = document.createElement('div');
+    banner.className = 'report-banner';
+    var bannerLeft = document.createElement('div');
+    var bannerTitle = document.createElement('h3');
+    bannerTitle.textContent = t('collegeName');
+    var bannerSub = document.createElement('p');
+    bannerSub.textContent = t('appTitle');
+    bannerLeft.appendChild(bannerTitle);
+    bannerLeft.appendChild(bannerSub);
+    var bannerRight = document.createElement('div');
+    var bannerId = document.createElement('strong');
+    bannerId.textContent = sub.submissionId;
+    bannerRight.appendChild(bannerId);
+    banner.appendChild(bannerLeft);
+    banner.appendChild(bannerRight);
+    wrap.appendChild(banner);
+
+    var metaGrid = document.createElement('div');
+    metaGrid.className = 'receipt-meta-grid';
+    var kvItems = [
+      [t('thId'), sub.submissionId],
+      [t('thTime'), sub.timestamp],
+      [t('hodLabel'), sub.hodName],
+      [t('deptLabel'), sub.department],
+      [t('empLabel'), sub.employeeName],
+      [t('bioLabel'), sub.biometricNo],
+      [t('desigLabel'), sub.rawDesignation + ' (' + sub.workCategory + ')'],
+      [t('thInOut'), (sub.inTime || '-') + ' — ' + (sub.outTime || '-')],
+      [t('grandTotalLabel'), Number(sub.totalWorkingHours).toFixed(2) + ' ' + t('hrsUnit')]
+    ];
+    kvItems.forEach(function (pair) {
+      var box = document.createElement('div');
+      box.className = 'receipt-kv';
+      var sp = document.createElement('span');
+      sp.textContent = pair[0];
+      var st = document.createElement('strong');
+      st.textContent = pair[1];
+      box.appendChild(sp);
+      box.appendChild(st);
+      metaGrid.appendChild(box);
+    });
+    wrap.appendChild(metaGrid);
+
+    var tableWrap = document.createElement('div');
+    tableWrap.className = 'table-wrap';
+    var table = document.createElement('table');
+    table.className = 'data-table';
+    var thead = document.createElement('thead');
+    var thLabels = APP_STATE.lang === 'mr'
+      ? ['#', 'काम (मराठी / इंग्रजी)', 'विभाग / प्रकार', 'तास']
+      : ['#', 'Activity (English / Marathi)', 'Section', 'Hours'];
+    var headTr = document.createElement('tr');
+    thLabels.forEach(function (lbl) {
+      var th = document.createElement('th');
+      th.textContent = lbl;
+      headTr.appendChild(th);
+    });
+    thead.appendChild(headTr);
+    table.appendChild(thead);
+
+    var tbody = document.createElement('tbody');
+    (sub.breakdown || []).forEach(function (item, idx) {
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td');
+      td1.textContent = String(idx + 1);
+      var td2 = document.createElement('td');
+      td2.textContent = APP_STATE.lang === 'mr'
+        ? item.activityMr + ' — ' + item.activityEn
+        : item.activityEn + ' — ' + item.activityMr;
+      var td3 = document.createElement('td');
+      td3.textContent = item.sectionType;
+      var td4 = document.createElement('td');
+      td4.textContent = Number(item.hours).toFixed(2) + ' ' + t('hrsUnit');
+      tr.appendChild(td1);
+      tr.appendChild(td2);
+      tr.appendChild(td3);
+      tr.appendChild(td4);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    tableWrap.appendChild(table);
+    wrap.appendChild(tableWrap);
+
+    if (sub.remarks) {
+      var remP = document.createElement('p');
+      remP.style.marginTop = '12px';
+      remP.style.fontSize = '0.88rem';
+      var remStrong = document.createElement('strong');
+      remStrong.textContent = t('remarksLabel') + ': ';
+      remP.appendChild(remStrong);
+      remP.appendChild(document.createTextNode(sub.remarks));
+      wrap.appendChild(remP);
+    }
+
+    var sigs = document.createElement('div');
+    sigs.className = 'report-signatures';
+    var sigEmp = document.createElement('div');
+    sigEmp.className = 'sig-box';
+    sigEmp.innerHTML = '<div class="sig-rule"></div>';
+    var empLbl = document.createElement('div');
+    empLbl.textContent = t('empSignLabel') + ' (' + sub.employeeName + ')';
+    sigEmp.appendChild(empLbl);
+
+    var sigHod = document.createElement('div');
+    sigHod.className = 'sig-box';
+    sigHod.innerHTML = '<div class="sig-rule"></div>';
+    var hodLbl = document.createElement('div');
+    hodLbl.textContent = t('hodSignLabel') + ' (' + sub.hodName + ')';
+    sigHod.appendChild(hodLbl);
+
+    sigs.appendChild(sigEmp);
+    sigs.appendChild(sigHod);
+    wrap.appendChild(sigs);
+    return wrap;
   }
 
   function triggerBase64Download(fileName, mimeType, base64Data) {
@@ -1277,10 +1454,18 @@
       populateAllEmployeesDropdown('', '');
       resetDepartmentOnly();
       resetEmployeeSelection();
+      APP_STATE.recentSubmissions = [];
+      renderRecentSubmissions();
     }
   }
 
   function refreshHistory() {
+    var hodName = document.getElementById('hodSelect').value;
+    if (!hodName) {
+      APP_STATE.recentSubmissions = [];
+      renderRecentSubmissions();
+      return;
+    }
     var deptOnly = document.getElementById('filterBySelectedDeptCheck').checked;
     var dept = deptOnly ? document.getElementById('departmentSelect').value : '';
     google.script.run
@@ -1290,135 +1475,162 @@
           renderRecentSubmissions();
         }
       })
-      .getRecentSubmissions(dept);
+      .getRecentSubmissions(hodName, dept);
   }
+
+    function getFilteredHodSubmissions() {
+      var selectedHod = (document.getElementById('hodSelect').value || '').trim().toLowerCase();
+      if (!selectedHod) return [];
+      var deptFilterOn = document.getElementById('filterBySelectedDeptCheck').checked;
+      var selectedDept = (document.getElementById('departmentSelect').value || '').trim().toLowerCase();
+
+        return APP_STATE.recentSubmissions.filter(function (r) {
+          if ((r.hodName || '').trim().toLowerCase() !== selectedHod) return false;
+          if (deptFilterOn && selectedDept) {
+            return (r.department || '').trim().toLowerCase() === selectedDept;
+          }
+          return true;
+        });
+      }
 
   function renderRecentSubmissions() {
-    var tbody = document.getElementById('recentSubmissionsBody');
-    tbody.innerHTML = '';
+          var tbody = document.getElementById('recentSubmissionsBody');
+          tbody.innerHTML = '';
 
-    var deptFilterOn = document.getElementById('filterBySelectedDeptCheck').checked;
-    var selectedDept = (document.getElementById('departmentSelect').value || '').toLowerCase();
+          var selectedHod = document.getElementById('hodSelect').value;
+          var rows = getFilteredHodSubmissions();
 
-    var rows = APP_STATE.recentSubmissions.filter(function (r) {
-      if (deptFilterOn && selectedDept) {
-        return (r.department || '').toLowerCase() === selectedDept;
-      }
-      return true;
-    });
+          var pdfBtn = document.getElementById('exportHodPdfBtn');
+          var printBtn = document.getElementById('printHodPdfBtn');
+          var xlsBtn = document.getElementById('exportAllExcelBtn');
+          var disableActions = !selectedHod || rows.length === 0;
+          if (pdfBtn) pdfBtn.disabled = disableActions;
+          if (printBtn) printBtn.disabled = disableActions;
+          if (xlsBtn) xlsBtn.disabled = disableActions;
 
-    if (rows.length === 0) {
-      var emptyTr = document.createElement('tr');
-      var emptyTd = document.createElement('td');
-      emptyTd.colSpan = 7;
-      emptyTd.className = 'muted-cell';
-      emptyTd.textContent = t('noHistory');
-      emptyTr.appendChild(emptyTd);
-      tbody.appendChild(emptyTr);
-      return;
-    }
+          if (!selectedHod) {
+            var promptTr = document.createElement('tr');
+            var promptTd = document.createElement('td');
+            promptTd.colSpan = 7;
+            promptTd.className = 'muted-cell';
+            promptTd.textContent = t('selectHodHistoryPrompt');
+            promptTr.appendChild(promptTd);
+            tbody.appendChild(promptTr);
+            return;
+          }
 
-    rows.forEach(function (r) {
-      var tr = document.createElement('tr');
-      var inOutText = (r.inTime || '-') + ' / ' + (r.outTime || '-');
-      var cells = [
-        r.submissionId,
-        r.timestamp,
-        r.department,
-        r.employeeName + ' (' + r.biometricNo + ')',
-        inOutText,
-        r.rawDesignation + ' / ' + r.workCategory,
-        Number(r.totalWorkingHours).toFixed(2) + ' ' + t('hrsUnit')
-      ];
-      cells.forEach(function (val) {
-        var td = document.createElement('td');
-        td.textContent = val;
-        tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
-    });
-  }
+          if (rows.length === 0) {
+            var emptyTr = document.createElement('tr');
+            var emptyTd = document.createElement('td');
+            emptyTd.colSpan = 7;
+            emptyTd.className = 'muted-cell';
+            emptyTd.textContent = t('noHistory');
+            emptyTr.appendChild(emptyTd);
+            tbody.appendChild(emptyTr);
+            return;
+          }
+
+          rows.forEach(function (r) {
+            var tr = document.createElement('tr');
+            var inOutText = (r.inTime || '-') + ' / ' + (r.outTime || '-');
+            var cells = [
+              r.submissionId,
+              r.timestamp,
+              r.department,
+              r.employeeName + ' (' + r.biometricNo + ')',
+              inOutText,
+              r.rawDesignation + ' / ' + r.workCategory,
+              Number(r.totalWorkingHours).toFixed(2) + ' ' + t('hrsUnit')
+            ];
+            cells.forEach(function (val) {
+              var td = document.createElement('td');
+              td.textContent = val;
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          });
+        }
 
   /* --------------------------------------------------------------------------
    * UI Utility Helpers
    * ------------------------------------------------------------------------ */
 
   function makeOption(val, text) {
-    var opt = document.createElement('option');
-    opt.value = val;
-    opt.textContent = text;
-    return opt;
-  }
+          var opt = document.createElement('option');
+          opt.value = val;
+          opt.textContent = text;
+          return opt;
+        }
 
   function getConfigNum(key, fallback) {
-    if (!APP_STATE.config || !APP_STATE.config.hasOwnProperty(key) || APP_STATE.config[key] === '') {
-      return fallback;
-    }
-    var n = Number(APP_STATE.config[key]);
-    return !isNaN(n) && isFinite(n) && n >= 0 ? n : fallback;
-  }
+          if (!APP_STATE.config || !APP_STATE.config.hasOwnProperty(key) || APP_STATE.config[key] === '') {
+            return fallback;
+          }
+          var n = Number(APP_STATE.config[key]);
+          return !isNaN(n) && isFinite(n) && n >= 0 ? n : fallback;
+        }
 
   function setLoading(isLoading) {
-    document.getElementById('loadingBanner').classList.toggle('hidden', !isLoading);
-  }
+          document.getElementById('loadingBanner').classList.toggle('hidden', !isLoading);
+        }
 
   function setSubmitting(isBusy) {
-    APP_STATE.isSubmitting = isBusy;
-    var btn = document.getElementById('submitBtn');
-    var spinner = document.getElementById('submitBtnSpinner');
-    var label = document.getElementById('submitBtnText');
-    btn.disabled = isBusy;
-    spinner.classList.toggle('hidden', !isBusy);
-    label.textContent = isBusy ? t('submittingBtn') : t('submitBtn');
-  }
+          APP_STATE.isSubmitting = isBusy;
+          var btn = document.getElementById('submitBtn');
+          var spinner = document.getElementById('submitBtnSpinner');
+          var label = document.getElementById('submitBtnText');
+          btn.disabled = isBusy;
+          spinner.classList.toggle('hidden', !isBusy);
+          label.textContent = isBusy ? t('submittingBtn') : t('submitBtn');
+        }
 
   function showAlert(type, title, message) {
-    var banner = document.getElementById('alertBanner');
-    banner.className = 'status-banner ' + type;
-    document.getElementById('alertTitle').textContent = title;
-    document.getElementById('alertMessage').textContent = message;
-    banner.classList.remove('hidden');
-    banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
+          var banner = document.getElementById('alertBanner');
+          banner.className = 'status-banner ' + type;
+          document.getElementById('alertTitle').textContent = title;
+          document.getElementById('alertMessage').textContent = message;
+          banner.classList.remove('hidden');
+          banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
 
   function hideAlert() {
-    document.getElementById('alertBanner').classList.add('hidden');
-  }
+          document.getElementById('alertBanner').classList.add('hidden');
+        }
 
   function setFieldError(errKey, inputId, message) {
-    var errEl = document.getElementById('err-' + errKey);
-    if (errEl) errEl.textContent = message;
-    var inputEl = document.getElementById(inputId);
-    if (inputEl) inputEl.classList.add('has-error');
-  }
+          var errEl = document.getElementById('err-' + errKey);
+          if (errEl) errEl.textContent = message;
+          var inputEl = document.getElementById(inputId);
+          if (inputEl) inputEl.classList.add('has-error');
+        }
 
   function clearFieldError(errKey) {
-    var errEl = document.getElementById('err-' + errKey);
-    if (errEl) errEl.textContent = '';
-    var map = {
-      hodName: 'hodSelect',
-      department: 'departmentSelect',
-      employeeName: 'employeeSelect',
-      biometricNo: 'biometricSelect',
-      rawDesignation: 'designationSelect',
-      inTime: 'inTimeInput',
-      outTime: 'outTimeInput',
-      workPeriod: 'workPeriodSelect',
-      confirmedDeclaration: 'declarationCheck'
-    };
-    if (map[errKey]) {
-      var el = document.getElementById(map[errKey]);
-      if (el) el.classList.remove('has-error');
-    }
-    if (errKey === 'workPeriod') {
-      document.getElementById('customPeriodInput').classList.remove('has-error');
-    }
-  }
+          var errEl = document.getElementById('err-' + errKey);
+          if (errEl) errEl.textContent = '';
+          var map = {
+            hodName: 'hodSelect',
+            department: 'departmentSelect',
+            employeeName: 'employeeSelect',
+            biometricNo: 'biometricSelect',
+            rawDesignation: 'designationSelect',
+            inTime: 'inTimeInput',
+            outTime: 'outTimeInput',
+            workPeriod: 'workPeriodSelect',
+            confirmedDeclaration: 'declarationCheck'
+          };
+          if (map[errKey]) {
+            var el = document.getElementById(map[errKey]);
+            if (el) el.classList.remove('has-error');
+          }
+          if (errKey === 'workPeriod') {
+            document.getElementById('customPeriodInput').classList.remove('has-error');
+          }
+        }
 
   function clearAllFieldErrors() {
-    var errEls = document.querySelectorAll('.field-error');
-    for (var i = 0; i < errEls.length; i++) errEls[i].textContent = '';
-    var badInputs = document.querySelectorAll('.has-error');
-    for (var j = 0; j < badInputs.length; j++) badInputs[j].classList.remove('has-error');
-  }
+          var errEls = document.querySelectorAll('.field-error');
+          for (var i = 0; i < errEls.length; i++) errEls[i].textContent = '';
+          var badInputs = document.querySelectorAll('.has-error');
+          for (var j = 0; j < badInputs.length; j++) badInputs[j].classList.remove('has-error');
+        }
 </script>
