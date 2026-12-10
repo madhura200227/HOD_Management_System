@@ -8,7 +8,7 @@
    */
 
   var APP_STATE = {
-    lang: 'en',
+    lang: 'mr',
     config: {},
     departments: [],
     employees: [],
@@ -194,11 +194,11 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     try {
-      var savedLang = 'en';
+      var savedLang = 'mr';
       try {
-        savedLang = window.localStorage.getItem('sp_staff_entry_lang') || 'en';
+        savedLang = window.localStorage.getItem('sp_staff_entry_lang_v2') || 'mr';
       } catch (e) { }
-      APP_STATE.lang = savedLang === 'mr' ? 'mr' : 'en';
+      APP_STATE.lang = savedLang === 'en' ? 'en' : 'mr';
       document.documentElement.lang = APP_STATE.lang;
       document.getElementById('langBtnEn').classList.toggle('active', APP_STATE.lang === 'en');
       document.getElementById('langBtnMr').classList.toggle('active', APP_STATE.lang === 'mr');
@@ -227,12 +227,6 @@
     safeBind('inTimeInput', 'input', function () { clearFieldError('inTime'); });
     safeBind('outTimeInput', 'input', function () { clearFieldError('outTime'); });
     safeBind('declarationCheck', 'change', function () { clearFieldError('confirmedDeclaration'); });
-    safeBind('remarksInput', 'keydown', function (e) {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        document.getElementById('workEntryForm').requestSubmit();
-      }
-    });
   }
 
   function loadInitialData(isManualRefresh) {
@@ -334,7 +328,7 @@
     APP_STATE.lang = lang === 'mr' ? 'mr' : 'en';
     document.documentElement.lang = APP_STATE.lang;
     try {
-      window.localStorage.setItem('sp_staff_entry_lang', APP_STATE.lang);
+      window.localStorage.setItem('sp_staff_entry_lang_v2', APP_STATE.lang);
     } catch (e) { }
 
     document.getElementById('langBtnEn').classList.toggle('active', APP_STATE.lang === 'en');
@@ -369,8 +363,6 @@
         nodes[i].textContent = val;
       }
     }
-    var remarksEl = document.getElementById('remarksInput');
-    if (remarksEl) remarksEl.placeholder = t('remarksPlaceholder');
   }
 
   /* --------------------------------------------------------------------------
@@ -818,7 +810,7 @@
         inTime: inTime,
         outTime: outTime,
         activityHours: activityHours,
-        remarks: document.getElementById('remarksInput').value.trim(),
+        remarks: '',
         language: APP_STATE.lang,
         confirmedDeclaration: confirmed
       }
@@ -1096,7 +1088,6 @@
     hideAlert();
     clearAllFieldErrors();
     APP_STATE.existingSubmission = null;
-    document.getElementById('remarksInput').value = '';
     document.getElementById('declarationCheck').checked = false;
     populateEmployeeDropdown('');
     clearAutoPopulatedFields();

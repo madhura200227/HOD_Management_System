@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="mr">
 
 <head>
   <meta charset="UTF-8" />
@@ -37,10 +37,10 @@
 
         <div class="header-controls">
           <div class="lang-switch" role="group" aria-label="Language / भाषा">
-            <button type="button" id="langBtnEn" class="lang-btn active" data-lang="en" onclick="setLanguage('en')">
+            <button type="button" id="langBtnEn" class="lang-btn" data-lang="en" onclick="setLanguage('en')">
               English
             </button>
-            <button type="button" id="langBtnMr" class="lang-btn" data-lang="mr" onclick="setLanguage('mr')">
+            <button type="button" id="langBtnMr" class="lang-btn active" data-lang="mr" onclick="setLanguage('mr')">
               मराठी
             </button>
           </div>
@@ -266,7 +266,7 @@
           </div>
         </section>
 
-        <!-- Step 3: Remarks, Declaration & Submission -->
+        <!-- Step 3: Declaration & Submission -->
         <section class="card" id="submissionCard">
           <div class="card-header">
             <div class="step-heading">
@@ -281,12 +281,6 @@
           </div>
 
           <div class="card-body">
-            <div class="form-field">
-              <label for="remarksInput" data-i18n="remarksLabel">Additional Remarks / Special Duties (Optional)</label>
-              <textarea id="remarksInput" name="remarks" rows="2" maxlength="500"
-                placeholder="Optional notes about your workload or special duties…"></textarea>
-            </div>
-
             <div class="declaration-box">
               <label class="checkbox-label" for="declarationCheck">
                 <input type="checkbox" id="declarationCheck" name="confirmedDeclaration" />
