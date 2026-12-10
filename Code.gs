@@ -108,6 +108,8 @@ function getInitialAppData() {
         employees: masterData.employees,
         activitiesByCategory: masterData.activitiesByCategory,
         supportedCategories: SUPPORTED_WORK_CATEGORIES,
+        strengthLevels: STRENGTH_LEVELS,
+        departmentStrengths: readLatestDepartmentStrengths_(ss),
         recentSubmissions: [],
         currentUserEmail: getSafeActiveUserEmail_()
       }
@@ -247,6 +249,16 @@ function submitWorkDistribution(payload) {
         'Selected HOD and Department combination is not active in HOD_Department_Map.',
         'निवडलेले विभागप्रमुख आणि विभाग यांची नोंद अधिकृत यादीत सक्रिय नाही.',
         { hodName: 'Invalid HOD-Department mapping', department: 'Invalid HOD-Department mapping' }
+      );
+    }
+
+    // 1b. One-time Department Student Strength must be saved before employee work entries
+    var savedStrengths = readLatestDepartmentStrengths_(ss);
+    if (!savedStrengths[hodMatch.department.toLowerCase()]) {
+      return buildValidationError_(
+        'DEPT_STRENGTH_REQUIRED',
+        'Please save the Department Student Strength & Staffing (Step 2) for ' + hodMatch.department + ' first.',
+        'कृपया प्रथम ' + hodMatch.department + ' विभागाची विद्यार्थी संख्या व कर्मचारी माहिती (टप्पा २) जतन करा.'
       );
     }
 
@@ -540,6 +552,255 @@ function submitWorkDistribution(payload) {
       // ignore release errors
     }
   }
+}
+
+/* ============================================================================
+ * ONE-TIME DEPARTMENT STUDENT STRENGTH & STAFFING
+ * Asked the first time an HOD works on a department. Stored append-only in
+ * Department_Strength; the latest active row per department is the current one.
+ * ========================================================================== */
+
+var STRENGTH_LIMITS = {
+  MAX_STUDENTS: 100000,
+  MAX_BATCHES: 500,
+  MAX_BATCH_STRENGTH: 500,
+  MAX_STAFF: 1000
+};
+
+/**
+ * Validates and saves (or updates) a department's student strength and staffing.
+ *
+ * Payload: { hodName, department, hasPracticals, levels: { XI: { GRANT: {students, batches, batchStrength},
+ *            NONGRANT: {...} }, ... }, staffAvailable, additionalStaffRequired, remarks, language }
+ *
+ * @param {Object} payload
+ */
+function saveDepartmentStrength(payload) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+  } catch (lockErr) {
+    return {
+      ok: false,
+      errorCode: 'LOCK_TIMEOUT',
+      messageEn: 'System is busy. Please try again in a few seconds.',
+      messageMr: 'प्रणाली व्यस्त आहे. कृपया काही सेकंदांनी पुन्हा प्रयत्न करा.'
+    };
+  }
+
+  try {
+    if (!payload || typeof payload !== 'object') {
+      return buildValidationError_('INVALID_PAYLOAD', 'Invalid strength data.', 'अवैध माहिती प्राप्त झाली आहे.');
+    }
+
+    var ss = getWorkbook_();
+    ensureWorkbookReady_(ss);
+
+    var hodName = normalizeSpaces_(payload.hodName);
+    var department = normalizeSpaces_(payload.department);
+    var hodMatch = hodName && department ? findHodMapping_(readHodMappingsDirect_(ss), hodName, department) : null;
+    if (!hodMatch) {
+      return buildValidationError_(
+        'INVALID_HOD_DEPARTMENT',
+        'Please select a valid HOD and Department first.',
+        'कृपया प्रथम वैध विभागप्रमुख व विभाग निवडा.',
+        { hodName: 'Required', department: 'Required' }
+      );
+    }
+
+    var hasPracticals = payload.hasPracticals === true;
+    var levelsIn = payload.levels && typeof payload.levels === 'object' ? payload.levels : {};
+    var fieldErrors = {};
+    var levelsOut = {};
+    var totals = { grant: 0, nonGrant: 0, batches: 0 };
+
+    for (var l = 0; l < STRENGTH_LEVELS.length; l++) {
+      var lvKey = STRENGTH_LEVELS[l].key;
+      levelsOut[lvKey] = {};
+      for (var f = 0; f < STRENGTH_FUNDING.length; f++) {
+        var fKey = STRENGTH_FUNDING[f].key;
+        var cell = levelsIn[lvKey] && levelsIn[lvKey][fKey] ? levelsIn[lvKey][fKey] : {};
+        var base = 'str-' + lvKey + '-' + fKey + '-';
+
+        var students = parseCount_(cell.students, STRENGTH_LIMITS.MAX_STUDENTS);
+        var batches = hasPracticals ? parseCount_(cell.batches, STRENGTH_LIMITS.MAX_BATCHES) : 0;
+        var batchStrength = hasPracticals ? parseCount_(cell.batchStrength, STRENGTH_LIMITS.MAX_BATCH_STRENGTH) : 0;
+
+        if (students === null) fieldErrors[base + 'students'] = countErrorText_(STRENGTH_LIMITS.MAX_STUDENTS);
+        if (batches === null) fieldErrors[base + 'batches'] = countErrorText_(STRENGTH_LIMITS.MAX_BATCHES);
+        if (batchStrength === null) fieldErrors[base + 'batchStrength'] = countErrorText_(STRENGTH_LIMITS.MAX_BATCH_STRENGTH);
+        if (batches !== null && batchStrength !== null) {
+          if (batches > 0 && batchStrength === 0) {
+            fieldErrors[base + 'batchStrength'] = 'Enter students per batch / प्रति बॅच विद्यार्थी संख्या भरा.';
+          } else if (batchStrength > 0 && batches === 0) {
+            fieldErrors[base + 'batches'] = 'Enter number of batches / बॅचेसची संख्या भरा.';
+          }
+        }
+
+        levelsOut[lvKey][fKey] = {
+          students: students || 0,
+          batches: batches || 0,
+          batchStrength: batchStrength || 0
+        };
+        if (fKey === 'GRANT') totals.grant += students || 0;
+        else totals.nonGrant += students || 0;
+        totals.batches += batches || 0;
+      }
+    }
+
+    var staffAvailable = parseCount_(payload.staffAvailable, STRENGTH_LIMITS.MAX_STAFF);
+    var additionalStaff = parseCount_(payload.additionalStaffRequired, STRENGTH_LIMITS.MAX_STAFF);
+    if (staffAvailable === null) fieldErrors['str-staffAvailable'] = countErrorText_(STRENGTH_LIMITS.MAX_STAFF);
+    if (additionalStaff === null) fieldErrors['str-additionalStaff'] = countErrorText_(STRENGTH_LIMITS.MAX_STAFF);
+    if (normalizeSpaces_(payload.staffAvailable) === '') {
+      fieldErrors['str-staffAvailable'] = 'Required / आवश्यक.';
+    }
+    if (normalizeSpaces_(payload.additionalStaffRequired) === '') {
+      fieldErrors['str-additionalStaff'] = 'Required (enter 0 if none) / आवश्यक (नसल्यास ० भरा).';
+    }
+
+    if (Object.keys(fieldErrors).length > 0) {
+      return buildValidationError_(
+        'INVALID_STRENGTH',
+        'Please correct the highlighted student strength / staffing fields.',
+        'कृपया अधोरेखित विद्यार्थी संख्या / कर्मचारी रकाने दुरुस्त करा.',
+        fieldErrors
+      );
+    }
+
+    var totalStudents = totals.grant + totals.nonGrant;
+    var ratioNow = formatStaffStudentRatio_(totalStudents, staffAvailable);
+    var ratioAfter = formatStaffStudentRatio_(totalStudents, staffAvailable + additionalStaff);
+    var remarks = normalizeSpaces_(payload.remarks).slice(0, 500);
+    var languageUsed = payload.language === 'mr' ? 'Marathi' : 'English';
+
+    var now = new Date();
+    var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
+    var recordId =
+      'STR-' + Utilities.formatDate(now, tz, 'yyyyMMdd-HHmmss') + '-' + String(Math.floor(1000 + Math.random() * 9000));
+    var submittedBy = getSafeActiveUserEmail_() || 'WebApp User';
+
+    var record = {
+      recordId: recordId,
+      timestamp: Utilities.formatDate(now, tz, 'dd/MM/yyyy HH:mm'),
+      hodName: hodMatch.hodName,
+      department: hodMatch.department,
+      hasPracticals: hasPracticals,
+      levels: levelsOut,
+      totalStudentsGrant: totals.grant,
+      totalStudentsNonGrant: totals.nonGrant,
+      totalStudents: totalStudents,
+      totalPracticalBatches: totals.batches,
+      staffAvailable: staffAvailable,
+      additionalStaffRequired: additionalStaff,
+      staffStudentRatio: ratioNow,
+      ratioAfterAdditional: ratioAfter,
+      remarks: remarks
+    };
+
+    var row = [recordId, now, hodMatch.hodName, hodMatch.department, hasPracticals ? 'YES' : 'NO'];
+    for (var rl = 0; rl < STRENGTH_LEVELS.length; rl++) {
+      for (var rf = 0; rf < STRENGTH_FUNDING.length; rf++) {
+        var c = levelsOut[STRENGTH_LEVELS[rl].key][STRENGTH_FUNDING[rf].key];
+        row.push(c.students, c.batches, c.batchStrength);
+      }
+    }
+    row.push(
+      totals.grant,
+      totals.nonGrant,
+      totalStudents,
+      totals.batches,
+      staffAvailable,
+      additionalStaff,
+      ratioNow,
+      ratioAfter,
+      remarks,
+      languageUsed,
+      submittedBy,
+      'ACTIVE',
+      JSON.stringify(record)
+    );
+
+    var sheet = ss.getSheetByName(SHEET_NAMES.DEPT_STRENGTH);
+    sheet.getRange(sheet.getLastRow() + 1, 1, 1, row.length).setValues([row]);
+
+    return {
+      ok: true,
+      record: record,
+      messageEn: 'Student strength and staffing saved for ' + hodMatch.department + '.',
+      messageMr: hodMatch.department + ' विभागाची विद्यार्थी संख्या व कर्मचारी माहिती जतन झाली.'
+    };
+  } catch (err) {
+    Logger.log('saveDepartmentStrength error: ' + err.stack);
+    return {
+      ok: false,
+      errorCode: 'SERVER_ERROR',
+      messageEn: 'Server error while saving student strength: ' + err.message,
+      messageMr: 'विद्यार्थी संख्या जतन करताना सर्व्हर त्रुटी आली: ' + err.message
+    };
+  } finally {
+    try {
+      lock.releaseLock();
+    } catch (e) {
+      // ignore release errors
+    }
+  }
+}
+
+/**
+ * Returns the latest active Department_Strength record per department, keyed by lowercase department name.
+ * @private
+ */
+function readLatestDepartmentStrengths_(ss) {
+  var sheet = ss.getSheetByName(SHEET_NAMES.DEPT_STRENGTH);
+  var out = {};
+  if (!sheet || sheet.getLastRow() <= 1) return out;
+
+  var values = sheet.getDataRange().getValues();
+  var headers = values[0].map(function(h) { return normalizeSpaces_(h); });
+  var deptIdx = headers.indexOf('Department');
+  var statusIdx = headers.indexOf('Status');
+  var jsonIdx = headers.indexOf('Strength_JSON');
+  if (deptIdx === -1 || jsonIdx === -1) return out;
+
+  for (var i = values.length - 1; i >= 1; i--) {
+    var dept = normalizeSpaces_(values[i][deptIdx]).toLowerCase();
+    if (!dept || out[dept]) continue;
+    var status = statusIdx >= 0 ? normalizeSpaces_(values[i][statusIdx]).toUpperCase() : 'ACTIVE';
+    if (status === 'VOID' || status === 'CANCELLED') continue;
+    try {
+      out[dept] = JSON.parse(String(values[i][jsonIdx] || ''));
+    } catch (e) {
+      // skip unreadable rows
+    }
+  }
+  return out;
+}
+
+/**
+ * Parses a whole-number count in [0, max]. Blank counts as 0. Returns null when invalid.
+ * @private
+ */
+function parseCount_(val, max) {
+  if (val === '' || val === null || typeof val === 'undefined') return 0;
+  if (typeof val === 'boolean') return null;
+  var n = Number(val);
+  if (isNaN(n) || !isFinite(n) || n < 0 || n > max || Math.floor(n) !== n) return null;
+  return n;
+}
+
+/** @private */
+function countErrorText_(max) {
+  return 'Enter a whole number from 0 to ' + max + ' / ० ते ' + max + ' मधील पूर्ण संख्या भरा.';
+}
+
+/**
+ * Staff : Student ratio as "1 : N" (students per staff member). "N/A" when no staff.
+ * @private
+ */
+function formatStaffStudentRatio_(students, staff) {
+  if (!staff) return 'N/A';
+  return '1 : ' + String(Math.round((students / staff) * 10) / 10);
 }
 
 /* ============================================================================
