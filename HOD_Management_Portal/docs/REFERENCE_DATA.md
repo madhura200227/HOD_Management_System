@@ -25,7 +25,7 @@ This document serves as the permanent reference for the two source PDFs, Google 
    - **Professor Title Updates:** `Prof. Dr. Govind Dhulgande` (`Botany`), `Prof. Dr. Ramdas Gadage` (`Business Economics and Banking`), and `Prof. Dr. Bharati Balte` (`Sanskrit`).
    - **New HOD Added from Updated PDF:** `Prof. Dr. Pravin Ransure` — `HOD` (`Economics`).
    - **Excluded Non-HOD Leadership Roles:**
-     - `Dr. Mrunal Risbud` — `Vice Principal, Commerce Faculty` *(retained as `Rector, Girls Hostel`)*
+     - `Dr. Mrunal Risbud` — `Vice Principal, Commerce Faculty` *(retained as `Vice Principal Science and Rector, Girls Hostel`)*
      - `Dr. Madhuri Deshpande` — `Vice Principal, Non-Grant`
      - `Dr. D. B. Pawar` — `Management Council Member`
      - `Dr. Nilesh Wagholikar` — `IQAC Coordinator`
@@ -139,8 +139,8 @@ This document serves as the permanent reference for the two source PDFs, Google 
 | HOD-19 | Dr. Shilpa Kulkarni | HOD — B.B.A | Active |
 | HOD-20 | Dr. Poojadevi Sharma | HOD — Biotechnology | Active |
 | HOD-21 | Dr. Pallavi Umraji | HOD — Microbiology | Active |
-| HOD-22 | Dr. Mrunal Risbud | Rector — Girls Hostel | Active |
-| HOD-23 | Shri. Nitin Rakh | Rector — Boys Hostel | Active |
+| HOD-22 | Dr. Mrunal Risbud | Vice Principal Science and Rector — Girls Hostel | Active |
+| HOD-23 | Shri. Nitin Rakh | Vice Principal Commerce and Rector — Boys Hostel | Active |
 
 ### Excluded Non-HOD Entries
 - `Dr. Mrunal Risbud` (`Vice Principal, Commerce Faculty`)

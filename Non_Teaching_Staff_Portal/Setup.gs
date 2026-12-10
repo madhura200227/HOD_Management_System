@@ -665,8 +665,8 @@ function getHodSeedData_() {
     ['HOD-030', 'HOD-19', 'Dr. Shilpa Kulkarni', 'HOD', 'B.B.A', 'बी.बी.ए. (BBA)', 'B.B.A,BBA', 'HOD', 'TRUE'],
     ['HOD-031', 'HOD-20', 'Dr. Poojadevi Sharma', 'HOD', 'Biotechnology', 'जैवप्रौद्योगिकी', 'Biotechnology', 'HOD', 'TRUE'],
     ['HOD-032', 'HOD-21', 'Dr. Pallavi Umraji', 'HOD', 'Microbiology', 'सूक्ष्मजीवशास्त्र', 'Microbiology', 'HOD', 'TRUE'],
-    ['HOD-033', 'HOD-22', 'Dr. Mrunal Risbud', 'Rector', 'Girls Hostel', 'मुलींचे वसतिगृह', 'Girls Hostel,Hostel Girls,Hostel', 'Rector', 'TRUE'],
-    ['HOD-034', 'HOD-23', 'Shri. Nitin Rakh', 'Rector', 'Boys Hostel', 'मुलांचे वसतिगृह', 'Boys Hostel,Hostel Boys', 'Rector', 'TRUE'],
+    ['HOD-033', 'HOD-22', 'Dr. Mrunal Risbud', 'Vice Principal Science and Rector', 'Girls Hostel', 'मुलींचे वसतिगृह', 'Girls Hostel,Hostel Girls,Hostel', 'Vice Principal Science and Rector', 'TRUE'],
+    ['HOD-034', 'HOD-23', 'Shri. Nitin Rakh', 'Vice Principal Commerce and Rector', 'Boys Hostel', 'मुलांचे वसतिगृह', 'Boys Hostel,Hostel Boys', 'Vice Principal Commerce and Rector', 'TRUE'],
 
     // Additional Departments present in Employee Sheet (editable in HOD_Department_Map)
     ['HOD-035', 'SEC-1', 'Section Head - Administration', 'Administrative Authority', 'Administration', 'प्रशासन', 'Administration,Administration Office', 'Administration', 'TRUE'],
