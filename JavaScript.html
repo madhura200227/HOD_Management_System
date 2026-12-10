@@ -14,7 +14,12 @@
     selectedEmployee: null,
     currentHoursDraft: {},
     lastReceipt: null,
-    isSubmitting: false
+    isSubmitting: false,
+    strengthLevels: [],
+    departmentStrengths: {},
+    strengthEditing: false,
+    strengthDraft: null,
+    strengthSaving: false
   };
 
   var CATEGORY_LABELS = {
@@ -46,8 +51,51 @@
       empSignLabel: 'Employee Signature',
       hodSignLabel: 'HOD / Authority Signature',
       nextEmployeeBtn: 'Next Employee',
-      step1Title: 'HOD, Department & Employee Selection',
-      step1Desc: 'Select HOD and Department, and choose any employee from the shared directory to auto-fill Biometric Number and Designation.',
+      step1Title: 'HOD & Department Selection',
+      step1Desc: 'Select your name (HOD / Authority) and the department you are filling this form for.',
+      step1bTitle: 'Employee Selection',
+      step1bDesc: 'Choose any employee from the shared directory to auto-fill Biometric Number and Designation.',
+      strengthTitle: 'Department Student Strength & Staffing',
+      strengthDesc: 'Filled once per department. Enter the number of students for Grant and Non-Grant divisions, practical batches, and the non-teaching staff available and required.',
+      strengthSelectPrompt: 'Select the HOD and Department above to enter student strength.',
+      strengthEditBtn: 'Update figures…',
+      strengthFirstTimeTitle: 'First time for this department',
+      strengthFirstTimeMsg: 'Please save the student strength once before entering employee work distribution.',
+      hasPracticalsLabel: 'This department has practical batches',
+      staffAvailableLabel: 'Non-Teaching Staff Available',
+      additionalStaffLabel: 'Additional Staff Required to Manage This Section',
+      additionalStaffHint: 'Enter 0 if no extra staff is needed.',
+      strengthRemarksLabel: 'Remarks (Optional)',
+      strengthCancelBtn: 'Cancel',
+      strengthSaveBtn: 'Save Student Strength',
+      strengthSavingBtn: 'Saving…',
+      strengthSavedTitle: 'Student strength saved',
+      colClass: 'Class / Year',
+      colGrant: 'Grant',
+      colNonGrant: 'Non-Grant',
+      colStudents: 'Students',
+      colBatches: 'Practical Batches',
+      colBatchStrength: 'Students per Batch',
+      grpJR: 'Junior College',
+      grpUG: 'Undergraduate (UG)',
+      grpPG: 'Postgraduate (PG)',
+      totGrant: 'Grant Students',
+      totNonGrant: 'Non-Grant Students',
+      totStudents: 'Total Students',
+      totBatches: 'Practical Batches',
+      totStaff: 'Staff Available',
+      totAdditional: 'Additional Staff Required',
+      ratioNow: 'Staff : Student Ratio (now)',
+      ratioAfter: 'Staff : Student Ratio (with additional staff)',
+      pillSaved: 'Saved',
+      pillPending: 'Not filled yet',
+      savedNoteText: function (ts, hod) { return 'Saved on ' + ts + ' by ' + hod + '. These figures stay the same for every employee entry of this department.'; },
+      staffAvailableHintText: function (n) { return 'Employee_Master lists ' + n + ' staff for this department. Change it if the actual number differs.'; },
+      errStrengthRequired: 'Please save the Department Student Strength & Staffing (Step 2) first.',
+      errWholeNumber: 'Enter a whole number (0 or more).',
+      errBatchStrength: 'Enter students per batch.',
+      errBatches: 'Enter number of batches.',
+      errRequiredZero: 'Required — enter 0 if none.',
       hodLabel: 'HOD / Authority Name',
       deptLabel: 'Department',
       empLabel: 'Employee Name',
@@ -147,8 +195,51 @@
       empSignLabel: 'कर्मचाऱ्याची स्वाक्षरी',
       hodSignLabel: 'विभागप्रमुख / प्राधिकृत स्वाक्षरी',
       nextEmployeeBtn: 'पुढील कर्मचारी नोंदवा',
-      step1Title: 'विभागप्रमुख (HOD), विभाग आणि कर्मचारी निवड',
-      step1Desc: 'विभागप्रमुख व विभाग निवडा; सर्व कर्मचाऱ्यांच्या सामायिक यादीतून कर्मचारी निवडल्यावर बायोमेट्रिक क्रमांक, पदनाम व उर्वरित तपशील आपोआप भरतात.',
+      step1Title: 'विभागप्रमुख व विभाग निवड',
+      step1Desc: 'आपले नाव (विभागप्रमुख / अधिकारी) आणि ज्या विभागासाठी फॉर्म भरत आहात तो विभाग निवडा.',
+      step1bTitle: 'कर्मचारी निवड',
+      step1bDesc: 'सर्व कर्मचाऱ्यांच्या सामायिक यादीतून कर्मचारी निवडल्यावर बायोमेट्रिक क्रमांक व पदनाम आपोआप भरतात.',
+      strengthTitle: 'विभागाची विद्यार्थी संख्या व कर्मचारी स्थिती',
+      strengthDesc: 'प्रत्येक विभागासाठी एकदाच भरावे. अनुदानित व विनाअनुदानित तुकड्यांची विद्यार्थी संख्या, प्रात्यक्षिक बॅचेस आणि उपलब्ध व आवश्यक शिक्षकेतर कर्मचारी भरा.',
+      strengthSelectPrompt: 'विद्यार्थी संख्या भरण्यासाठी वर विभागप्रमुख व विभाग निवडा.',
+      strengthEditBtn: 'माहिती अद्ययावत करा…',
+      strengthFirstTimeTitle: 'या विभागासाठी प्रथमच',
+      strengthFirstTimeMsg: 'कर्मचाऱ्यांचे कार्य वाटप भरण्यापूर्वी कृपया विद्यार्थी संख्या एकदा जतन करा.',
+      hasPracticalsLabel: 'या विभागात प्रात्यक्षिक बॅचेस आहेत',
+      staffAvailableLabel: 'उपलब्ध शिक्षकेतर कर्मचारी',
+      additionalStaffLabel: 'हा विभाग सांभाळण्यासाठी आवश्यक अतिरिक्त कर्मचारी',
+      additionalStaffHint: 'अतिरिक्त कर्मचारी आवश्यक नसल्यास ० भरा.',
+      strengthRemarksLabel: 'शेरा (ऐच्छिक)',
+      strengthCancelBtn: 'रद्द करा',
+      strengthSaveBtn: 'विद्यार्थी संख्या जतन करा',
+      strengthSavingBtn: 'जतन होत आहे…',
+      strengthSavedTitle: 'विद्यार्थी संख्या जतन झाली',
+      colClass: 'वर्ग / वर्ष',
+      colGrant: 'अनुदानित',
+      colNonGrant: 'विनाअनुदानित',
+      colStudents: 'विद्यार्थी',
+      colBatches: 'प्रात्यक्षिक बॅचेस',
+      colBatchStrength: 'प्रति बॅच विद्यार्थी',
+      grpJR: 'कनिष्ठ महाविद्यालय',
+      grpUG: 'पदवी (UG)',
+      grpPG: 'पदव्युत्तर (PG)',
+      totGrant: 'अनुदानित विद्यार्थी',
+      totNonGrant: 'विनाअनुदानित विद्यार्थी',
+      totStudents: 'एकूण विद्यार्थी',
+      totBatches: 'प्रात्यक्षिक बॅचेस',
+      totStaff: 'उपलब्ध कर्मचारी',
+      totAdditional: 'आवश्यक अतिरिक्त कर्मचारी',
+      ratioNow: 'कर्मचारी : विद्यार्थी गुणोत्तर (सध्या)',
+      ratioAfter: 'कर्मचारी : विद्यार्थी गुणोत्तर (अतिरिक्त कर्मचाऱ्यांसह)',
+      pillSaved: 'जतन केले',
+      pillPending: 'अद्याप भरलेले नाही',
+      savedNoteText: function (ts, hod) { return 'जतन: ' + ts + ' • ' + hod + '. या विभागाच्या प्रत्येक कर्मचारी नोंदीसाठी हीच माहिती वापरली जाते.'; },
+      staffAvailableHintText: function (n) { return 'Employee_Master मध्ये या विभागाचे ' + n + ' कर्मचारी नोंदवलेले आहेत. प्रत्यक्ष संख्या वेगळी असल्यास बदला.'; },
+      errStrengthRequired: 'कृपया प्रथम टप्पा २ मधील विद्यार्थी संख्या व कर्मचारी माहिती जतन करा.',
+      errWholeNumber: 'पूर्ण संख्या भरा (० किंवा अधिक).',
+      errBatchStrength: 'प्रति बॅच विद्यार्थी संख्या भरा.',
+      errBatches: 'बॅचेसची संख्या भरा.',
+      errRequiredZero: 'आवश्यक — नसल्यास ० भरा.',
       hodLabel: 'विभागप्रमुख / प्राधिकृत अधिकारी',
       deptLabel: 'विभाग',
       empLabel: 'कर्मचाऱ्याचे नाव',
@@ -281,6 +372,15 @@
     safeBind('declarationCheck', 'change', function () {
       clearFieldError('confirmedDeclaration');
     });
+    safeBind('hasPracticalsCheck', 'change', updateStrengthLiveTotals);
+    safeBind('staffAvailableInput', 'input', function () {
+      clearStrengthError('str-staffAvailable');
+      updateStrengthLiveTotals();
+    });
+    safeBind('additionalStaffInput', 'input', function () {
+      clearStrengthError('str-additionalStaff');
+      updateStrengthLiveTotals();
+    });
   }
 
   function loadInitialData(isManualRefresh) {
@@ -335,6 +435,8 @@
           APP_STATE.activitiesByCategory = d.activitiesByCategory || {};
           APP_STATE.supportedCategories = d.supportedCategories || [];
           APP_STATE.recentSubmissions = d.recentSubmissions || [];
+          APP_STATE.strengthLevels = d.strengthLevels || [];
+          APP_STATE.departmentStrengths = d.departmentStrengths || {};
 
           if (APP_STATE.config.DEFAULT_WORK_PERIOD && !isManualRefresh) {
             var periodSel = document.getElementById('workPeriodSelect');
@@ -348,9 +450,15 @@
             }
           }
 
-          populateHodDropdown();
+          populateHodDropdown(isManualRefresh ? document.getElementById('hodSelect').value : '');
+          if (isManualRefresh && document.getElementById('hodSelect').value) {
+            populateDepartmentDropdown(document.getElementById('hodSelect').value,
+              document.getElementById('departmentSelect').value);
+          }
           populateAllEmployeesDropdown();
           renderRecentSubmissions();
+          APP_STATE.strengthEditing = false;
+          renderStrengthSection(false);
           updateHeaderInstitutionFromConfig();
           if (isManualRefresh) {
             showAlert(
@@ -420,6 +528,7 @@
       populateDepartmentDropdown(prevHod, prevDept);
     }
     populateAllEmployeesDropdown(prevEmp);
+    renderStrengthSection(true);
     if (APP_STATE.selectedEmployee) {
       updateEmployeeMetaStrip(APP_STATE.selectedEmployee);
       renderActivitiesForEmployee(APP_STATE.selectedEmployee, true);
@@ -475,6 +584,8 @@
     resetDepartmentOnly();
     APP_STATE.recentSubmissions = [];
     renderRecentSubmissions();
+    APP_STATE.strengthEditing = false;
+    renderStrengthSection(false);
 
     if (!hodName) {
       hintEl.textContent = '';
@@ -528,6 +639,8 @@
 
   function onDepartmentChange() {
     clearFieldError('department');
+    APP_STATE.strengthEditing = false;
+    renderStrengthSection(false);
     if (document.getElementById('filterBySelectedDeptCheck').checked) {
       renderRecentSubmissions();
     }
@@ -979,6 +1092,10 @@
       valid = false;
     }
 
+    if (hodName && dept && !getSavedStrength(dept.toLowerCase())) {
+      return { ok: false, summary: t('errStrengthRequired'), scrollTo: 'strengthCard' };
+    }
+
     if (!APP_STATE.selectedEmployee) {
       return { ok: false, summary: t('errFixFields') };
     }
@@ -1044,6 +1161,9 @@
     var check = validateFormClient();
     if (!check.ok) {
       showAlert('error', t('errTitle'), check.summary);
+      if (check.scrollTo) {
+        document.getElementById(check.scrollTo).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
       return;
     }
 
@@ -1510,6 +1630,8 @@
       resetEmployeeSelection();
       APP_STATE.recentSubmissions = [];
       renderRecentSubmissions();
+      APP_STATE.strengthEditing = false;
+      renderStrengthSection(false);
     }
   }
 
@@ -1604,6 +1726,523 @@
             tbody.appendChild(tr);
           });
         }
+
+  /* --------------------------------------------------------------------------
+   * One-time Department Student Strength & Staffing (Step 2)
+   * ------------------------------------------------------------------------ */
+
+  var STRENGTH_FUNDS = ['GRANT', 'NONGRANT'];
+  var STRENGTH_FIELDS = ['students', 'batches', 'batchStrength'];
+  var STRENGTH_GROUP_KEYS = { JR: 'grpJR', UG: 'grpUG', PG: 'grpPG' };
+
+  function getSelectedDeptKey() {
+    var hod = document.getElementById('hodSelect').value;
+    var dept = document.getElementById('departmentSelect').value;
+    return hod && dept ? dept.toLowerCase() : '';
+  }
+
+  function getSavedStrength(deptKey) {
+    return deptKey ? APP_STATE.departmentStrengths[deptKey] || null : null;
+  }
+
+  function getEmployeeCountForDept(dept) {
+    var target = (dept || '').toLowerCase();
+    return APP_STATE.employees.filter(function (e) {
+      return (e.department || '').toLowerCase() === target;
+    }).length;
+  }
+
+  function strengthInputId(level, fund, field) {
+    return 'str-' + level + '-' + fund + '-' + field;
+  }
+
+  function renderStrengthSection(preserveDraft) {
+    var deptKey = getSelectedDeptKey();
+    var placeholder = document.getElementById('strengthPlaceholder');
+    var summary = document.getElementById('strengthSummary');
+    var editor = document.getElementById('strengthEditor');
+    var pill = document.getElementById('strengthStatusPill');
+
+    if (preserveDraft && !editor.classList.contains('hidden') && APP_STATE.strengthDraft) {
+      APP_STATE.strengthDraft.values = readStrengthEditorValues();
+    } else if (!preserveDraft) {
+      APP_STATE.strengthDraft = null;
+    }
+
+    if (!deptKey) {
+      placeholder.classList.remove('hidden');
+      summary.classList.add('hidden');
+      editor.classList.add('hidden');
+      pill.classList.add('hidden');
+      return;
+    }
+
+    placeholder.classList.add('hidden');
+    var saved = getSavedStrength(deptKey);
+    pill.textContent = saved ? '✓ ' + t('pillSaved') : '! ' + t('pillPending');
+    pill.classList.toggle('pill-pending', !saved);
+    pill.classList.remove('hidden');
+
+    if (saved && !APP_STATE.strengthEditing) {
+      editor.classList.add('hidden');
+      renderStrengthSummary(saved);
+      summary.classList.remove('hidden');
+      return;
+    }
+
+    summary.classList.add('hidden');
+    var values;
+    if (APP_STATE.strengthDraft && APP_STATE.strengthDraft.deptKey === deptKey && APP_STATE.strengthDraft.values) {
+      values = APP_STATE.strengthDraft.values;
+    } else if (saved) {
+      values = recordToEditorValues(saved);
+    } else {
+      values = {
+        hasPracticals: false,
+        cells: {},
+        staffAvailable: String(getEmployeeCountForDept(document.getElementById('departmentSelect').value)),
+        additionalStaff: '',
+        remarks: ''
+      };
+    }
+    APP_STATE.strengthDraft = { deptKey: deptKey, values: values };
+
+    document.getElementById('strengthFirstTimeNote').classList.toggle('hidden', Boolean(saved));
+    document.getElementById('strengthCancelBtn').classList.toggle('hidden', !saved);
+    buildStrengthEditor(values);
+    editor.classList.remove('hidden');
+  }
+
+  function recordToEditorValues(rec) {
+    var cells = {};
+    (APP_STATE.strengthLevels || []).forEach(function (lv) {
+      STRENGTH_FUNDS.forEach(function (fund) {
+        var c = rec.levels && rec.levels[lv.key] && rec.levels[lv.key][fund] ? rec.levels[lv.key][fund] : {};
+        STRENGTH_FIELDS.forEach(function (field) {
+          var v = Number(c[field] || 0);
+          cells[strengthInputId(lv.key, fund, field)] = v ? String(v) : '';
+        });
+      });
+    });
+    return {
+      hasPracticals: Boolean(rec.hasPracticals),
+      cells: cells,
+      staffAvailable: String(rec.staffAvailable),
+      additionalStaff: String(rec.additionalStaffRequired),
+      remarks: rec.remarks || ''
+    };
+  }
+
+  function buildStrengthEditor(values) {
+    var grid = document.getElementById('strengthGrid');
+    var caption = document.getElementById('strengthGridCaption');
+    grid.innerHTML = '';
+    grid.appendChild(caption);
+
+    document.getElementById('hasPracticalsCheck').checked = Boolean(values.hasPracticals);
+    grid.classList.toggle('no-practicals', !values.hasPracticals);
+
+    var table = document.createElement('table');
+    table.className = 'strength-table';
+
+    var thead = document.createElement('thead');
+    var tr1 = document.createElement('tr');
+    var thClass = document.createElement('th');
+    thClass.rowSpan = 2;
+    thClass.scope = 'col';
+    thClass.textContent = t('colClass');
+    tr1.appendChild(thClass);
+    STRENGTH_FUNDS.forEach(function (fund) {
+      var th = document.createElement('th');
+      th.scope = 'colgroup';
+      th.colSpan = 3;
+      th.className = fund === 'GRANT' ? 'fund-grant' : 'fund-nongrant';
+      th.setAttribute('data-colspan-full', '3');
+      th.textContent = fund === 'GRANT' ? t('colGrant') : t('colNonGrant');
+      tr1.appendChild(th);
+    });
+    var tr2 = document.createElement('tr');
+    STRENGTH_FUNDS.forEach(function (fund) {
+      STRENGTH_FIELDS.forEach(function (field) {
+        var th = document.createElement('th');
+        th.scope = 'col';
+        th.className = (fund === 'GRANT' ? 'fund-grant' : 'fund-nongrant') + (field !== 'students' ? ' col-practical' : '');
+        th.textContent = t(fieldLabelKey(field));
+        tr2.appendChild(th);
+      });
+    });
+    thead.appendChild(tr1);
+    thead.appendChild(tr2);
+    table.appendChild(thead);
+
+    var tbody = document.createElement('tbody');
+    var lastGroup = '';
+    (APP_STATE.strengthLevels || []).forEach(function (lv) {
+      if (lv.group !== lastGroup) {
+        lastGroup = lv.group;
+        var gr = document.createElement('tr');
+        gr.className = 'group-row';
+        var gth = document.createElement('th');
+        gth.colSpan = 7;
+        gth.scope = 'colgroup';
+        gth.textContent = t(STRENGTH_GROUP_KEYS[lv.group] || 'grpUG');
+        gr.appendChild(gth);
+        tbody.appendChild(gr);
+      }
+
+      var row = document.createElement('tr');
+      row.className = 'level-row';
+      var rth = document.createElement('th');
+      rth.scope = 'row';
+      rth.textContent = APP_STATE.lang === 'mr' ? lv.labelMr : lv.labelEn;
+      var sub = document.createElement('span');
+      sub.className = 'level-sub';
+      sub.textContent = APP_STATE.lang === 'mr' ? lv.labelEn : lv.labelMr;
+      rth.appendChild(sub);
+      row.appendChild(rth);
+
+      STRENGTH_FUNDS.forEach(function (fund) {
+        STRENGTH_FIELDS.forEach(function (field) {
+          var id = strengthInputId(lv.key, fund, field);
+          var td = document.createElement('td');
+          if (field !== 'students') td.className = 'col-practical';
+
+          var lbl = document.createElement('label');
+          lbl.className = 'cell-label';
+          lbl.htmlFor = id;
+          lbl.textContent = (fund === 'GRANT' ? t('colGrant') : t('colNonGrant')) + ' — ' + t(fieldLabelKey(field));
+
+          var input = document.createElement('input');
+          input.type = 'number';
+          input.id = id;
+          input.name = id;
+          input.min = '0';
+          input.step = '1';
+          input.inputMode = 'numeric';
+          input.placeholder = '0';
+          input.setAttribute('aria-label',
+            (APP_STATE.lang === 'mr' ? lv.labelMr : lv.labelEn) + ' — ' + lbl.textContent);
+          input.value = values.cells && values.cells[id] ? values.cells[id] : '';
+          input.addEventListener('input', function () {
+            clearStrengthError(id);
+            updateStrengthLiveTotals();
+          });
+
+          var err = document.createElement('small');
+          err.className = 'field-error';
+          err.id = 'err-' + id;
+          err.setAttribute('aria-live', 'polite');
+
+          td.appendChild(lbl);
+          td.appendChild(input);
+          td.appendChild(err);
+          row.appendChild(td);
+        });
+      });
+      tbody.appendChild(row);
+    });
+    table.appendChild(tbody);
+    grid.appendChild(table);
+
+    document.getElementById('staffAvailableInput').value = values.staffAvailable || '';
+    document.getElementById('additionalStaffInput').value = values.additionalStaff || '';
+    document.getElementById('strengthRemarksInput').value = values.remarks || '';
+    var count = getEmployeeCountForDept(document.getElementById('departmentSelect').value);
+    document.getElementById('staffAvailableHint').textContent = t('staffAvailableHintText')(count);
+    clearStrengthError('str-staffAvailable');
+    clearStrengthError('str-additionalStaff');
+    updateStrengthLiveTotals();
+  }
+
+  function fieldLabelKey(field) {
+    return field === 'students' ? 'colStudents' : field === 'batches' ? 'colBatches' : 'colBatchStrength';
+  }
+
+  function readStrengthEditorValues() {
+    var cells = {};
+    var inputs = document.querySelectorAll('#strengthGrid input[type="number"]');
+    for (var i = 0; i < inputs.length; i++) {
+      cells[inputs[i].id] = inputs[i].value.trim();
+    }
+    return {
+      hasPracticals: document.getElementById('hasPracticalsCheck').checked,
+      cells: cells,
+      staffAvailable: document.getElementById('staffAvailableInput').value.trim(),
+      additionalStaff: document.getElementById('additionalStaffInput').value.trim(),
+      remarks: document.getElementById('strengthRemarksInput').value.trim()
+    };
+  }
+
+  function toCount(v) {
+    if (v === '' || v === null || typeof v === 'undefined') return 0;
+    var n = Number(v);
+    return !isNaN(n) && isFinite(n) && n >= 0 && Math.floor(n) === n ? n : null;
+  }
+
+  function computeStrengthTotals(values) {
+    var grant = 0, nonGrant = 0, batches = 0;
+    (APP_STATE.strengthLevels || []).forEach(function (lv) {
+      STRENGTH_FUNDS.forEach(function (fund) {
+        var s = toCount(values.cells[strengthInputId(lv.key, fund, 'students')]) || 0;
+        if (fund === 'GRANT') grant += s; else nonGrant += s;
+        if (values.hasPracticals) {
+          batches += toCount(values.cells[strengthInputId(lv.key, fund, 'batches')]) || 0;
+        }
+      });
+    });
+    var staff = toCount(values.staffAvailable) || 0;
+    var extra = toCount(values.additionalStaff) || 0;
+    return {
+      grant: grant,
+      nonGrant: nonGrant,
+      total: grant + nonGrant,
+      batches: batches,
+      staff: staff,
+      extra: extra,
+      ratioNow: formatRatio(grant + nonGrant, staff),
+      ratioAfter: formatRatio(grant + nonGrant, staff + extra)
+    };
+  }
+
+  function formatRatio(students, staff) {
+    if (!staff) return 'N/A';
+    return '1 : ' + String(Math.round((students / staff) * 10) / 10);
+  }
+
+  function buildTotalsCards(container, totals, hasPracticals) {
+    container.innerHTML = '';
+    var items = [
+      [t('totGrant'), String(totals.grant)],
+      [t('totNonGrant'), String(totals.nonGrant)],
+      [t('totStudents'), String(totals.total)]
+    ];
+    if (hasPracticals) items.push([t('totBatches'), String(totals.batches)]);
+    items.push([t('totStaff'), String(totals.staff)]);
+    items.push([t('totAdditional'), String(totals.extra)]);
+    items.push([t('ratioNow'), totals.ratioNow, true]);
+    items.push([t('ratioAfter'), totals.ratioAfter, true]);
+    items.forEach(function (it) {
+      var card = document.createElement('div');
+      card.className = 'total-card' + (it[2] ? ' ratio-card' : '');
+      var lbl = document.createElement('span');
+      lbl.className = 'total-label';
+      lbl.textContent = it[0];
+      var val = document.createElement('strong');
+      val.textContent = it[1];
+      card.appendChild(lbl);
+      card.appendChild(val);
+      container.appendChild(card);
+    });
+  }
+
+  function updateStrengthLiveTotals() {
+    var values = readStrengthEditorValues();
+    document.getElementById('strengthGrid').classList.toggle('no-practicals', !values.hasPracticals);
+    buildTotalsCards(document.getElementById('strengthLiveTotals'), computeStrengthTotals(values), values.hasPracticals);
+  }
+
+  function renderStrengthSummary(rec) {
+    document.getElementById('strengthSavedNote').textContent = t('savedNoteText')(rec.timestamp, rec.hodName);
+    var table = document.getElementById('strengthSummaryTable');
+    table.innerHTML = '';
+    var practical = Boolean(rec.hasPracticals);
+
+    var thead = document.createElement('thead');
+    var htr = document.createElement('tr');
+    var heads = [t('colClass')];
+    STRENGTH_FUNDS.forEach(function (fund) {
+      var fl = fund === 'GRANT' ? t('colGrant') : t('colNonGrant');
+      heads.push(fl + ' — ' + t('colStudents'));
+      if (practical) {
+        heads.push(fl + ' — ' + t('colBatches'));
+        heads.push(fl + ' — ' + t('colBatchStrength'));
+      }
+    });
+    heads.forEach(function (h) {
+      var th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = h;
+      htr.appendChild(th);
+    });
+    thead.appendChild(htr);
+    table.appendChild(thead);
+
+    var tbody = document.createElement('tbody');
+    (APP_STATE.strengthLevels || []).forEach(function (lv) {
+      var tr = document.createElement('tr');
+      var th = document.createElement('th');
+      th.scope = 'row';
+      th.textContent = APP_STATE.lang === 'mr' ? lv.labelMr : lv.labelEn;
+      tr.appendChild(th);
+      STRENGTH_FUNDS.forEach(function (fund) {
+        var c = rec.levels && rec.levels[lv.key] && rec.levels[lv.key][fund] ? rec.levels[lv.key][fund] : {};
+        var cols = practical ? ['students', 'batches', 'batchStrength'] : ['students'];
+        cols.forEach(function (field) {
+          var td = document.createElement('td');
+          td.className = 'num';
+          td.textContent = String(Number(c[field] || 0));
+          tr.appendChild(td);
+        });
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+
+    buildTotalsCards(document.getElementById('strengthSummaryTotals'), {
+      grant: rec.totalStudentsGrant,
+      nonGrant: rec.totalStudentsNonGrant,
+      total: rec.totalStudents,
+      batches: rec.totalPracticalBatches,
+      staff: rec.staffAvailable,
+      extra: rec.additionalStaffRequired,
+      ratioNow: rec.staffStudentRatio,
+      ratioAfter: rec.ratioAfterAdditional
+    }, practical);
+  }
+
+  function openStrengthEditor() {
+    APP_STATE.strengthEditing = true;
+    APP_STATE.strengthDraft = null;
+    renderStrengthSection(false);
+    var first = document.querySelector('#strengthGrid input');
+    if (first) first.focus();
+  }
+
+  function cancelStrengthEdit() {
+    APP_STATE.strengthEditing = false;
+    renderStrengthSection(false);
+  }
+
+  function setStrengthError(id, msg) {
+    var el = document.getElementById(id === 'str-staffAvailable' ? 'staffAvailableInput'
+      : id === 'str-additionalStaff' ? 'additionalStaffInput' : id);
+    var err = document.getElementById('err-' + id);
+    if (err) err.textContent = msg;
+    if (el) {
+      el.classList.add('has-error');
+      el.setAttribute('aria-invalid', 'true');
+    }
+  }
+
+  function clearStrengthError(id) {
+    var el = document.getElementById(id === 'str-staffAvailable' ? 'staffAvailableInput'
+      : id === 'str-additionalStaff' ? 'additionalStaffInput' : id);
+    var err = document.getElementById('err-' + id);
+    if (err) err.textContent = '';
+    if (el) {
+      el.classList.remove('has-error');
+      el.removeAttribute('aria-invalid');
+    }
+  }
+
+  function focusFirstStrengthError() {
+    var first = document.querySelector('#strengthEditor .has-error');
+    if (first) {
+      first.focus();
+      first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function saveStrength() {
+    if (APP_STATE.strengthSaving) return;
+    var hodName = document.getElementById('hodSelect').value;
+    var dept = document.getElementById('departmentSelect').value;
+    if (!hodName || !dept) {
+      showAlert('error', t('errTitle'), t('strengthSelectPrompt'));
+      return;
+    }
+
+    var values = readStrengthEditorValues();
+    var errors = {};
+    Object.keys(values.cells).forEach(function (id) {
+      if (!values.hasPracticals && !/-students$/.test(id)) return;
+      if (toCount(values.cells[id]) === null) errors[id] = t('errWholeNumber');
+    });
+    (APP_STATE.strengthLevels || []).forEach(function (lv) {
+      if (!values.hasPracticals) return;
+      STRENGTH_FUNDS.forEach(function (fund) {
+        var b = toCount(values.cells[strengthInputId(lv.key, fund, 'batches')]);
+        var s = toCount(values.cells[strengthInputId(lv.key, fund, 'batchStrength')]);
+        if (b > 0 && s === 0) errors[strengthInputId(lv.key, fund, 'batchStrength')] = t('errBatchStrength');
+        if (s > 0 && b === 0) errors[strengthInputId(lv.key, fund, 'batches')] = t('errBatches');
+      });
+    });
+    if (values.staffAvailable === '') errors['str-staffAvailable'] = t('errRequired');
+    else if (toCount(values.staffAvailable) === null) errors['str-staffAvailable'] = t('errWholeNumber');
+    if (values.additionalStaff === '') errors['str-additionalStaff'] = t('errRequiredZero');
+    else if (toCount(values.additionalStaff) === null) errors['str-additionalStaff'] = t('errWholeNumber');
+
+    document.querySelectorAll('#strengthEditor .has-error').forEach(function (el) {
+      el.classList.remove('has-error');
+      el.removeAttribute('aria-invalid');
+    });
+    document.querySelectorAll('#strengthEditor .field-error').forEach(function (el) { el.textContent = ''; });
+
+    if (Object.keys(errors).length > 0) {
+      Object.keys(errors).forEach(function (id) { setStrengthError(id, errors[id]); });
+      showAlert('error', t('errTitle'), t('errFixFields'));
+      focusFirstStrengthError();
+      return;
+    }
+
+    var levels = {};
+    (APP_STATE.strengthLevels || []).forEach(function (lv) {
+      levels[lv.key] = {};
+      STRENGTH_FUNDS.forEach(function (fund) {
+        levels[lv.key][fund] = {
+          students: toCount(values.cells[strengthInputId(lv.key, fund, 'students')]) || 0,
+          batches: values.hasPracticals ? toCount(values.cells[strengthInputId(lv.key, fund, 'batches')]) || 0 : 0,
+          batchStrength: values.hasPracticals ? toCount(values.cells[strengthInputId(lv.key, fund, 'batchStrength')]) || 0 : 0
+        };
+      });
+    });
+
+    setStrengthSaving(true);
+    hideAlert();
+    google.script.run
+      .withSuccessHandler(function (res) {
+        setStrengthSaving(false);
+        if (!res || !res.ok) {
+          showAlert('error', t('errTitle'),
+            (res && (APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn)) || 'Save failed.');
+          if (res && res.fieldErrors) {
+            Object.keys(res.fieldErrors).forEach(function (id) {
+              if (id.indexOf('str-') === 0) setStrengthError(id, res.fieldErrors[id]);
+            });
+            focusFirstStrengthError();
+          }
+          return;
+        }
+        APP_STATE.departmentStrengths[res.record.department.toLowerCase()] = res.record;
+        APP_STATE.strengthEditing = false;
+        APP_STATE.strengthDraft = null;
+        renderStrengthSection(false);
+        showAlert('success', t('strengthSavedTitle'), APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn);
+      })
+      .withFailureHandler(function (err) {
+        setStrengthSaving(false);
+        showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
+      })
+      .saveDepartmentStrength({
+        hodName: hodName,
+        department: dept,
+        hasPracticals: values.hasPracticals,
+        levels: levels,
+        staffAvailable: values.staffAvailable,
+        additionalStaffRequired: values.additionalStaff,
+        remarks: values.remarks,
+        language: APP_STATE.lang
+      });
+  }
+
+  function setStrengthSaving(isBusy) {
+    APP_STATE.strengthSaving = isBusy;
+    var btn = document.getElementById('strengthSaveBtn');
+    btn.disabled = isBusy;
+    btn.setAttribute('aria-busy', isBusy ? 'true' : 'false');
+    document.getElementById('strengthSaveSpinner').classList.toggle('hidden', !isBusy);
+    document.getElementById('strengthSaveText').textContent = isBusy ? t('strengthSavingBtn') : t('strengthSaveBtn');
+  }
 
   /* --------------------------------------------------------------------------
    * UI Utility Helpers
