@@ -1960,12 +1960,15 @@
           lbl.textContent = t(fieldLabelKey(field));
 
           var input = document.createElement('input');
-          input.type = 'number';
+          // Plain text box with a numeric keypad: no up/down spinner, no scroll-wheel changes.
+          input.type = 'text';
           input.id = id;
           input.name = id;
-          input.min = '0';
-          input.step = '1';
           input.inputMode = 'numeric';
+          input.pattern = '[0-9]*';
+          input.maxLength = 6;
+          input.autocomplete = 'off';
+          input.className = 'strength-count';
           input.placeholder = '0';
           input.setAttribute('aria-label',
             (APP_STATE.lang === 'mr' ? lv.labelMr : lv.labelEn) + ' — ' + fundLabel(fund) + ' — ' + lbl.textContent);
@@ -2007,18 +2010,25 @@
 
   function readStrengthEditorValues() {
     var cells = {};
-    var inputs = document.querySelectorAll('#strengthGrid input[type="number"]');
+    var inputs = document.querySelectorAll('#strengthGrid input.strength-count');
     for (var i = 0; i < inputs.length; i++) {
-      cells[inputs[i].id] = inputs[i].value.trim();
+      cells[inputs[i].id] = normalizeDigits(inputs[i].value);
     }
     return {
       fundingType: getFundingRadioValue(),
       hasPracticals: document.getElementById('hasPracticalsCheck').checked,
       cells: cells,
-      staffAvailable: document.getElementById('staffAvailableInput').value.trim(),
-      additionalStaff: document.getElementById('additionalStaffInput').value.trim(),
+      staffAvailable: normalizeDigits(document.getElementById('staffAvailableInput').value),
+      additionalStaff: normalizeDigits(document.getElementById('additionalStaffInput').value),
       remarks: document.getElementById('strengthRemarksInput').value.trim()
     };
+  }
+
+  // Accepts Marathi (Devanagari) digits too, e.g. "१२०" -> "120".
+  function normalizeDigits(v) {
+    return String(v || '').trim().replace(/[०-९]/g, function (d) {
+      return String('०१२३४५६७८९'.indexOf(d));
+    });
   }
 
   function toCount(v) {

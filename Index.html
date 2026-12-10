@@ -229,8 +229,8 @@
                     <span data-i18n="staffAvailableLabel">Non-Teaching Staff Available</span>
                     <span class="req">*</span>
                   </label>
-                  <input type="number" id="staffAvailableInput" name="staffAvailable" min="0" step="1"
-                    inputmode="numeric" />
+                  <input id="staffAvailableInput" name="staffAvailable" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+                    autocomplete="off" placeholder="0" />
                   <small class="field-hint" id="staffAvailableHint"></small>
                   <small class="field-error" id="err-str-staffAvailable" aria-live="polite"></small>
                 </div>
@@ -239,8 +239,8 @@
                     <span data-i18n="additionalStaffLabel">Additional Staff Required to Manage This Section</span>
                     <span class="req">*</span>
                   </label>
-                  <input type="number" id="additionalStaffInput" name="additionalStaffRequired" min="0" step="1"
-                    inputmode="numeric" />
+                  <input id="additionalStaffInput" name="additionalStaffRequired" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+                    autocomplete="off" placeholder="0" />
                   <small class="field-hint" data-i18n="additionalStaffHint">Enter 0 if no extra staff is needed.</small>
                   <small class="field-error" id="err-str-additionalStaff" aria-live="polite"></small>
                 </div>
