@@ -237,33 +237,48 @@
    * ------------------------------------------------------------------------ */
 
   document.addEventListener('DOMContentLoaded', function () {
-    var savedLang = 'en';
     try {
-      savedLang = window.localStorage.getItem('sp_work_dist_lang') || 'en';
-    } catch (e) { }
-    APP_STATE.lang = savedLang === 'mr' ? 'mr' : 'en';
+      var savedLang = 'en';
+      try {
+        savedLang = window.localStorage.getItem('sp_work_dist_lang') || 'en';
+      } catch (e) { }
+      APP_STATE.lang = savedLang === 'mr' ? 'mr' : 'en';
 
-    bindDomEvents();
-    applyStaticTranslations();
-    loadInitialData(false);
+      bindDomEvents();
+      applyStaticTranslations();
+      loadInitialData(false);
+    } catch (initErr) {
+      try { setLoading(false); } catch (e2) {}
+      showAlert(
+        'error',
+        'Initialization Error',
+        (initErr && initErr.message ? initErr.message : String(initErr)) +
+          ' — Please ensure all 6 Apps Script files (Code.gs, Setup.gs, Index.html, Stylesheet.html, JavaScript.html, appsscript.json) are saved and deployed as a New version.'
+      );
+    }
   });
 
+  function safeBind(id, eventName, handler) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener(eventName, handler);
+  }
+
   function bindDomEvents() {
-    document.getElementById('hodSelect').addEventListener('change', onHodChange);
-    document.getElementById('departmentSelect').addEventListener('change', onDepartmentChange);
-    document.getElementById('employeeSearchInput').addEventListener('input', onEmployeeSearchInput);
-    document.getElementById('employeeSelect').addEventListener('change', onEmployeeChange);
-    document.getElementById('inTimeInput').addEventListener('input', function () {
+    safeBind('hodSelect', 'change', onHodChange);
+    safeBind('departmentSelect', 'change', onDepartmentChange);
+    safeBind('employeeSearchInput', 'input', onEmployeeSearchInput);
+    safeBind('employeeSelect', 'change', onEmployeeChange);
+    safeBind('inTimeInput', 'input', function () {
       clearFieldError('inTime');
     });
-    document.getElementById('outTimeInput').addEventListener('input', function () {
+    safeBind('outTimeInput', 'input', function () {
       clearFieldError('outTime');
     });
-    document.getElementById('workPeriodSelect').addEventListener('change', onWorkPeriodSelectChange);
-    document.getElementById('customPeriodInput').addEventListener('input', function () {
+    safeBind('workPeriodSelect', 'change', onWorkPeriodSelectChange);
+    safeBind('customPeriodInput', 'input', function () {
       clearFieldError('workPeriod');
     });
-    document.getElementById('declarationCheck').addEventListener('change', function () {
+    safeBind('declarationCheck', 'change', function () {
       clearFieldError('confirmedDeclaration');
     });
   }
@@ -271,50 +286,89 @@
   function loadInitialData(isManualRefresh) {
     setLoading(true);
     hideAlert();
+
+    if (!(window.google && window.google.script && window.google.script.run)) {
+      setLoading(false);
+      showAlert(
+        'error',
+        t('errTitle'),
+        APP_STATE.lang === 'mr'
+          ? 'Google Apps Script सर्व्हरशी संपर्क साधता आला नाही. कृपया Incognito विंडोमध्ये किंवा एकाच Google खात्यातून उघडून पुन्हा प्रयत्न करा.'
+          : 'Google Apps Script runner unavailable. Please open this Web App in an Incognito window or single-account Chrome profile.'
+      );
+      return;
+    }
+
+    var settled = false;
+    var watchdog = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      setLoading(false);
+      showAlert(
+        'error',
+        t('errTitle'),
+        APP_STATE.lang === 'mr'
+          ? 'डेटा लोड होण्यास जास्त वेळ लागत आहे. कृपया Chrome मध्ये एकाच Google खात्याने (किंवा Incognito विंडोमध्ये) उघडा, सर्व ६ फाइल्स Apps Script मध्ये सेव्ह करून New version डिप्लॉय करा आणि "माहिती ताजी करा" वर क्लिक करा.'
+          : 'Loading timed out (15s). If you are signed into multiple Google accounts in Chrome, open this URL in an Incognito window (or single-account profile), verify all 6 files are saved & deployed as a New version in Apps Script, and click Refresh Data.'
+      );
+    }, 15000);
+
     google.script.run
       .withSuccessHandler(function (res) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(watchdog);
         setLoading(false);
-        if (!res || !res.ok) {
-          showAlert(
-            'error',
-            t('errTitle'),
-            (res && (APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn)) || 'Failed to load data.'
-          );
-          return;
-        }
-        var d = res.data;
-        APP_STATE.config = d.config || {};
-        APP_STATE.hodMappings = d.hodMappings || [];
-        APP_STATE.employees = d.employees || [];
-        APP_STATE.activitiesByCategory = d.activitiesByCategory || {};
-        APP_STATE.supportedCategories = d.supportedCategories || [];
-        APP_STATE.recentSubmissions = d.recentSubmissions || [];
+        try {
+          if (!res || !res.ok) {
+            showAlert(
+              'error',
+              t('errTitle'),
+              (res && (APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn)) || 'Failed to load data.'
+            );
+            return;
+          }
+          var d = res.data || {};
+          APP_STATE.config = d.config || {};
+          APP_STATE.hodMappings = d.hodMappings || [];
+          APP_STATE.employees = d.employees || [];
+          APP_STATE.activitiesByCategory = d.activitiesByCategory || {};
+          APP_STATE.supportedCategories = d.supportedCategories || [];
+          APP_STATE.recentSubmissions = d.recentSubmissions || [];
 
-        if (APP_STATE.config.DEFAULT_WORK_PERIOD && !isManualRefresh) {
-          var periodSel = document.getElementById('workPeriodSelect');
-          for (var i = 0; i < periodSel.options.length; i++) {
-            if (periodSel.options[i].value === APP_STATE.config.DEFAULT_WORK_PERIOD) {
-              periodSel.value = APP_STATE.config.DEFAULT_WORK_PERIOD;
-              break;
+          if (APP_STATE.config.DEFAULT_WORK_PERIOD && !isManualRefresh) {
+            var periodSel = document.getElementById('workPeriodSelect');
+            if (periodSel) {
+              for (var i = 0; i < periodSel.options.length; i++) {
+                if (periodSel.options[i].value === APP_STATE.config.DEFAULT_WORK_PERIOD) {
+                  periodSel.value = APP_STATE.config.DEFAULT_WORK_PERIOD;
+                  break;
+                }
+              }
             }
           }
-        }
 
-        populateHodDropdown();
-        populateAllEmployeesDropdown();
-        renderRecentSubmissions();
-        updateHeaderInstitutionFromConfig();
-        if (isManualRefresh) {
-          showAlert(
-            'success',
-            APP_STATE.lang === 'mr' ? 'ताजी माहिती लोड झाली' : 'Data Refreshed',
-            APP_STATE.lang === 'mr'
-              ? 'Google Sheets मधून अद्ययावत माहिती लोड करण्यात आली आहे.'
-              : 'Latest employee, HOD, and activity records loaded from Google Sheets.'
-          );
+          populateHodDropdown();
+          populateAllEmployeesDropdown();
+          renderRecentSubmissions();
+          updateHeaderInstitutionFromConfig();
+          if (isManualRefresh) {
+            showAlert(
+              'success',
+              APP_STATE.lang === 'mr' ? 'ताजी माहिती लोड झाली' : 'Data Refreshed',
+              APP_STATE.lang === 'mr'
+                ? 'Google Sheets मधून अद्ययावत माहिती लोड करण्यात आली आहे.'
+                : 'Latest employee, HOD, and activity records loaded from Google Sheets.'
+            );
+          }
+        } catch (renderErr) {
+          showAlert('error', t('errTitle'), renderErr && renderErr.message ? renderErr.message : String(renderErr));
         }
       })
       .withFailureHandler(function (err) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(watchdog);
         setLoading(false);
         showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
       })

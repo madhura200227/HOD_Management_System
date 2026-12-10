@@ -4,7 +4,7 @@
  */
 
 var CACHE_KEYS = {
-  MASTER_DATA: 'SP_COLLEGE_MASTER_DATA_V1'
+  MASTER_DATA: 'SP_COLLEGE_MASTER_DATA_V2'
 };
 var CACHE_TTL_SECONDS = 300; // 5 minutes for master reference tables
 var DEFAULT_TEST_SPREADSHEET_ID = '1oWtGmFqAMnUj6vnluD0GlavsOHEog6erT231p5nrmcg';
@@ -645,6 +645,7 @@ function readEmployeesDirect_(ss) {
   if (!sheet || sheet.getLastRow() <= 1) return list;
 
   var values = sheet.getDataRange().getValues();
+  var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
   var headers = values[0].map(function(h) { return normalizeSpaces_(h); });
   var inTimeIdx = headers.indexOf('In_Time');
   var outTimeIdx = headers.indexOf('Out_Time');
@@ -673,8 +674,8 @@ function readEmployeesDirect_(ss) {
       workCategory: workCategory,
       employmentType: normalizeSpaces_(row[7]),
       gender: normalizeSpaces_(row[8]),
-      inTime: inTimeIdx >= 0 ? normalizeSpaces_(row[inTimeIdx]) : '',
-      outTime: outTimeIdx >= 0 ? normalizeSpaces_(row[outTimeIdx]) : ''
+      inTime: inTimeIdx >= 0 ? formatSheetTimeTo24h_(row[inTimeIdx], tz) : '',
+      outTime: outTimeIdx >= 0 ? formatSheetTimeTo24h_(row[outTimeIdx], tz) : ''
     });
   }
 
