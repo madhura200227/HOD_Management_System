@@ -71,5 +71,5 @@ node HOD_Management_System/Non_Teaching_Staff_Portal/dev/preview-server.js
 ```
 
 Open <http://localhost:8787>. It runs the real `Code.gs` / `Setup.gs` against an in-memory sheet
-with 10 **sample** staff across 5 departments. Nothing is sent to Google. Because real PDF conversion
+seeded from `dev/test-sheet-responses.json` (real employee records exported from Test Sheet `Form responses 1`). Nothing is written back to Google Sheets. Because real PDF conversion
 only exists inside Apps Script, the preview's "Download My PDF" gives an `.html` copy of the report.

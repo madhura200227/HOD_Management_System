@@ -4,7 +4,8 @@
  *   node dev/preview-server.js          (then open http://localhost:8787)
  *
  * Runs the real Code.gs + Setup.gs against an in-memory mock spreadsheet seeded with
- * SAMPLE staff (not real employees). Nothing is sent to Google Sheets.
+ * real employee data exported from the Test Sheet (Form responses 1).
+ * Nothing is written back to Google Sheets during local preview.
  * The "PDF" download is an .html copy of the report, because real PDF conversion
  * only exists inside Google Apps Script.
  */
@@ -23,27 +24,14 @@ function readProjectFile(name) {
   return fs.readFileSync(path.join(ROOT, name), 'utf8');
 }
 
-// ---- Mock workbook with a sample "Form responses 1" tab -------------------
+// ---- Mock workbook seeded with real "Form responses 1" rows from Test Sheet ----
 const ss = new MockSpreadsheet('local-preview');
 const responses = ss.insertSheet('Form responses 1');
-responses.appendRow([
-  'Timestamp', 'Email Address', 'Department', 'Employee Name', 'Biometric No', 'Designation',
-  'Appointment (Permanent / Contract)', 'Gender', 'In Time', 'Out Time'
-]);
-const ts = new Date('2026-12-02T10:00:00+05:30');
-[
-  ['Chemistry', 'Sample Staff One', 'B101', 'Lab Attendant', 'Permanent', '10:00', '17:30'],
-  ['Chemistry', 'Sample Staff Two', 'B102', 'Lab Assistant', 'Permanent', '09:30', '17:00'],
-  ['Chemistry', 'Sample Staff Three', 'B103', 'Peon', 'Contractual', '08:00', '16:00'],
-  ['Physics', 'Sample Staff Four', 'B201', 'Lab Assistant', 'Permanent', '10:00', '17:30'],
-  ['Physics', 'Sample Staff Five', 'B202', 'Lab Attendant', 'Permanent', '10:00', '17:30'],
-  ['Library', 'Sample Staff Six', 'B301', 'Library Clerk', 'Permanent', '09:00', '17:00'],
-  ['Library', 'Sample Staff Seven', 'B302', 'Library Attendant', 'Permanent', '09:00', '17:00'],
-  ['Administration', 'Sample Staff Eight', 'B401', 'Junior Clerk', 'Permanent', '10:30', '18:00'],
-  ['Administration', 'Sample Staff Nine', 'B402', 'Registrar', 'Permanent', '10:30', '18:00'],
-  ['Zoology', 'Sample Staff Ten With A Very Long Full Name For Testing Layout', 'B501', 'Lab Attendant', 'CHB', '10:00', '17:30']
-].forEach((r) => {
-  responses.appendRow([ts, '', r[0], r[1], r[2], r[3], r[4], '', r[5], r[6]]);
+const testSheetFixture = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'test-sheet-responses.json'), 'utf8')
+);
+(testSheetFixture.rows || []).forEach((row) => {
+  responses.appendRow(row);
 });
 
 // ---- Load the real Apps Script files into a sandbox -----------------------
@@ -79,7 +67,7 @@ const RUN_SHIM = `<script>
 const PREVIEW_RIBBON =
   '<div style="background:#fdf6e4;border-bottom:2px solid #c9972c;color:#92400e;padding:6px 12px;' +
   'font:600 13px/1.4 Inter,system-ui,sans-serif;text-align:center;">' +
-  'LOCAL PREVIEW — sample staff only, nothing is saved to Google Sheets. "Download My PDF" gives an .html copy of the report.' +
+  'LOCAL PREVIEW — loaded with real Test Sheet employee data in memory (nothing is written back to Google Sheets). "Download My PDF" gives an .html copy of the report.' +
   '</div>';
 
 function renderIndex() {
