@@ -106,10 +106,9 @@
             <div class="step-heading">
               <span class="step-pill">1</span>
               <div>
-                <h2 data-i18n="step1Title">HOD, Department &amp; Employee Selection</h2>
+                <h2 data-i18n="step1Title">HOD &amp; Department Selection</h2>
                 <p class="card-desc" data-i18n="step1Desc">
-                  Select HOD and Department, and choose any employee from the shared directory to auto-fill Biometric
-                  Number and Designation.
+                  Select your name (HOD / Authority) and the department you are filling this form for.
                 </p>
               </div>
             </div>
@@ -143,6 +142,146 @@
                 <small class="field-hint" id="deptHint"></small>
                 <small class="field-error" id="err-department"></small>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 2: One-time Department Student Strength & Staffing -->
+        <section class="card" id="strengthCard">
+          <div class="card-header">
+            <div class="step-heading">
+              <span class="step-pill">2</span>
+              <div>
+                <h2 data-i18n="strengthTitle">Department Student Strength &amp; Staffing</h2>
+                <p class="card-desc" data-i18n="strengthDesc">
+                  Filled once per department. Choose whether the department is Grant or Non-Grant, then enter the
+                  number of students, practical batches, and the non-teaching staff available and required.
+                </p>
+              </div>
+            </div>
+            <span id="strengthStatusPill" class="limits-pill hidden"></span>
+          </div>
+
+          <div class="card-body">
+            <div id="strengthPlaceholder" class="empty-state">
+              <p data-i18n="strengthSelectPrompt">Select the HOD and Department above to enter student strength.</p>
+            </div>
+
+            <!-- Saved summary (read-only) -->
+            <div id="strengthSummary" class="hidden">
+              <p id="strengthSavedNote" class="field-hint strength-saved-note"></p>
+              <div class="table-wrap">
+                <table class="data-table strength-summary-table" id="strengthSummaryTable"></table>
+              </div>
+              <div id="strengthSummaryTotals" class="strength-totals"></div>
+              <div class="form-actions">
+                <button type="button" class="btn-secondary" onclick="openStrengthEditor()" data-i18n="strengthEditBtn">
+                  Update figures…
+                </button>
+              </div>
+            </div>
+
+            <!-- Editor -->
+            <div id="strengthEditor" class="hidden">
+              <div id="strengthFirstTimeNote" class="status-banner info hidden">
+                <div class="alert-content">
+                  <strong data-i18n="strengthFirstTimeTitle">First time for this department</strong>
+                  <p data-i18n="strengthFirstTimeMsg">
+                    Please save the student strength once before entering employee work distribution.
+                  </p>
+                </div>
+              </div>
+
+              <fieldset class="funding-fieldset">
+                <legend>
+                  <span data-i18n="fundingTypeLabel">Department Type</span>
+                  <span class="req">*</span>
+                </legend>
+                <div class="funding-toggle" role="radiogroup" aria-describedby="err-str-fundingType">
+                  <label class="funding-option" for="fundingGrantRadio">
+                    <input type="radio" id="fundingGrantRadio" name="fundingType" value="GRANT" />
+                    <span data-i18n="colGrant">Grant</span>
+                  </label>
+                  <label class="funding-option" for="fundingNonGrantRadio">
+                    <input type="radio" id="fundingNonGrantRadio" name="fundingType" value="NONGRANT" />
+                    <span data-i18n="colNonGrant">Non-Grant</span>
+                  </label>
+                </div>
+                <small class="field-error" id="err-str-fundingType" aria-live="polite"></small>
+              </fieldset>
+
+              <label class="checkbox-label strength-practicals-toggle" for="hasPracticalsCheck">
+                <input type="checkbox" id="hasPracticalsCheck" name="hasPracticals" />
+                <span data-i18n="hasPracticalsLabel">This department has practical batches</span>
+              </label>
+
+              <p id="fundingChooseHint" class="field-hint" data-i18n="fundingChooseHint">
+                Choose Grant or Non-Grant above to enter student numbers.
+              </p>
+
+              <div id="strengthGrid" class="strength-grid" role="group" aria-labelledby="strengthGridCaption">
+                <p id="strengthGridCaption" class="sr-only" data-i18n="strengthTitle">Department Student Strength &amp; Staffing</p>
+              </div>
+
+              <div class="form-grid strength-staff-grid">
+                <div class="form-field">
+                  <label for="staffAvailableInput">
+                    <span data-i18n="staffAvailableLabel">Non-Teaching Staff Available</span>
+                    <span class="req">*</span>
+                  </label>
+                  <input id="staffAvailableInput" name="staffAvailable" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+                    autocomplete="off" placeholder="0" />
+                  <small class="field-hint" id="staffAvailableHint"></small>
+                  <small class="field-error" id="err-str-staffAvailable" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="additionalStaffInput">
+                    <span data-i18n="additionalStaffLabel">Additional Staff Required to Manage This Section</span>
+                    <span class="req">*</span>
+                  </label>
+                  <input id="additionalStaffInput" name="additionalStaffRequired" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+                    autocomplete="off" placeholder="0" />
+                  <small class="field-hint" data-i18n="additionalStaffHint">Enter 0 if no extra staff is needed.</small>
+                  <small class="field-error" id="err-str-additionalStaff" aria-live="polite"></small>
+                </div>
+                <div class="form-field form-field-wide">
+                  <label for="strengthRemarksInput" data-i18n="strengthRemarksLabel">Remarks (Optional)</label>
+                  <textarea id="strengthRemarksInput" name="strengthRemarks" rows="2" maxlength="500"></textarea>
+                </div>
+              </div>
+
+              <div id="strengthLiveTotals" class="strength-totals" aria-live="polite"></div>
+
+              <div class="form-actions">
+                <button type="button" id="strengthCancelBtn" class="btn-secondary hidden" onclick="cancelStrengthEdit()"
+                  data-i18n="strengthCancelBtn">
+                  Cancel
+                </button>
+                <button type="button" id="strengthSaveBtn" class="btn-primary" onclick="saveStrength()">
+                  <span id="strengthSaveSpinner" class="spinner hidden" aria-hidden="true"></span>
+                  <span id="strengthSaveText" data-i18n="strengthSaveBtn">Save Student Strength</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 3: Employee Selection -->
+        <section class="card">
+          <div class="card-header">
+            <div class="step-heading">
+              <span class="step-pill">3</span>
+              <div>
+                <h2 data-i18n="step1bTitle">Employee Selection</h2>
+                <p class="card-desc" data-i18n="step1bDesc">
+                  Choose any employee from the shared directory to auto-fill Biometric Number and Designation.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="form-grid">
 
               <!-- Employee Name + Search Bar -->
               <div class="form-field form-field-wide">
@@ -251,7 +390,7 @@
         <section class="card">
           <div class="card-header">
             <div class="step-heading">
-              <span class="step-pill">2</span>
+              <span class="step-pill">4</span>
               <div>
                 <h2 data-i18n="step2Title">Work Distribution Activities &amp; Hours</h2>
                 <p class="card-desc" data-i18n="step2Desc">
@@ -314,7 +453,7 @@
         <section class="card" id="submissionCard">
           <div class="card-header">
             <div class="step-heading">
-              <span class="step-pill">3</span>
+              <span class="step-pill">5</span>
               <div>
                 <h2 data-i18n="step3Title">Verification &amp; Submission</h2>
                 <p class="card-desc" data-i18n="step3Desc">

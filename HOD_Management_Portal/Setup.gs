@@ -9,7 +9,55 @@
  *  - Work_Activities (seeded from Work Distribution PDF for the 6 categories)
  *  - Work_Submissions (append-only master log)
  *  - Submission_Activity_Details (append-only per-activity hours log)
+ *  - Department_Strength (append-only; one-time student strength & staffing per department,
+ *    latest row per department is the current one)
  */
+
+/**
+ * Class levels for the one-time Department Student Strength step.
+ * Jr. College (XI, XII), UG (FY, SY, TY), PG (Part I, Part II).
+ */
+var STRENGTH_LEVELS = [
+  { key: 'XI', group: 'JR', labelEn: 'XI (11th Std)', labelMr: 'इयत्ता ११ वी' },
+  { key: 'XII', group: 'JR', labelEn: 'XII (12th Std)', labelMr: 'इयत्ता १२ वी' },
+  { key: 'FY', group: 'UG', labelEn: 'F.Y. (First Year)', labelMr: 'प्रथम वर्ष (F.Y.)' },
+  { key: 'SY', group: 'UG', labelEn: 'S.Y. (Second Year)', labelMr: 'द्वितीय वर्ष (S.Y.)' },
+  { key: 'TY', group: 'UG', labelEn: 'T.Y. (Third Year)', labelMr: 'तृतीय वर्ष (T.Y.)' },
+  { key: 'PG1', group: 'PG', labelEn: 'PG Part I (M.A./M.Sc./M.Com. I)', labelMr: 'पदव्युत्तर भाग १' },
+  { key: 'PG2', group: 'PG', labelEn: 'PG Part II (M.A./M.Sc./M.Com. II)', labelMr: 'पदव्युत्तर भाग २' }
+];
+var STRENGTH_FUNDING = [
+  { key: 'GRANT', colPart: 'Grant' },
+  { key: 'NONGRANT', colPart: 'NonGrant' }
+];
+
+/**
+ * Header row for Department_Strength. Readers look columns up by header name.
+ */
+function getDepartmentStrengthHeaders_() {
+  var headers = ['Record_ID', 'Timestamp', 'HOD_Name', 'Department', 'Has_Practicals', 'Funding_Type'];
+  for (var l = 0; l < STRENGTH_LEVELS.length; l++) {
+    for (var f = 0; f < STRENGTH_FUNDING.length; f++) {
+      var prefix = STRENGTH_LEVELS[l].key + '_' + STRENGTH_FUNDING[f].colPart + '_';
+      headers.push(prefix + 'Students', prefix + 'Practical_Batches', prefix + 'Batch_Strength');
+    }
+  }
+  return headers.concat([
+    'Total_Students_Grant',
+    'Total_Students_NonGrant',
+    'Total_Students',
+    'Total_Practical_Batches',
+    'Staff_Available',
+    'Additional_Staff_Required',
+    'Staff_Student_Ratio',
+    'Ratio_After_Additional_Staff',
+    'Remarks',
+    'Language_Used',
+    'Submitted_By_User',
+    'Status',
+    'Strength_JSON'
+  ]);
+}
 
 var SHEET_NAMES = {
   CONFIG: 'Config',
@@ -18,6 +66,7 @@ var SHEET_NAMES = {
   WORK_ACTIVITIES: 'Work_Activities',
   SUBMISSIONS: 'Work_Submissions',
   SUBMISSION_DETAILS: 'Submission_Activity_Details',
+  DEPT_STRENGTH: 'Department_Strength',
   DEFAULT_SOURCE_RESPONSES: 'Form responses 1'
 };
 
@@ -86,6 +135,7 @@ function setupSpreadsheet() {
   ensureWorkActivitiesSheet_(ss);
   ensureSubmissionsSheet_(ss);
   ensureSubmissionDetailsSheet_(ss);
+  ensureDepartmentStrengthSheet_(ss);
 
   if (empSheet.getLastRow() <= 1) {
     syncEmployeesFromFormResponses_(ss);
@@ -109,7 +159,8 @@ function ensureWorkbookReady_(ss) {
     SHEET_NAMES.EMPLOYEE_MASTER,
     SHEET_NAMES.WORK_ACTIVITIES,
     SHEET_NAMES.SUBMISSIONS,
-    SHEET_NAMES.SUBMISSION_DETAILS
+    SHEET_NAMES.SUBMISSION_DETAILS,
+    SHEET_NAMES.DEPT_STRENGTH
   ];
   var missing = required.some(function(name) {
     return !ss.getSheetByName(name);
@@ -384,6 +435,14 @@ function ensureSubmissionDetailsSheet_(ss) {
   var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.SUBMISSION_DETAILS, headers, '#1E3A5F');
   ensureTrailingHeaders_(sheet, ['In_Time', 'Out_Time'], 15, '#1E3A5F');
   return sheet;
+}
+
+/**
+ * Ensures Department_Strength (append-only one-time student strength & staffing) exists.
+ * @private
+ */
+function ensureDepartmentStrengthSheet_(ss) {
+  return getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.DEPT_STRENGTH, getDepartmentStrengthHeaders_(), '#2E5E3A');
 }
 
 /**
