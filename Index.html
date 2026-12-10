@@ -154,8 +154,8 @@
               <div>
                 <h2 data-i18n="strengthTitle">Department Student Strength &amp; Staffing</h2>
                 <p class="card-desc" data-i18n="strengthDesc">
-                  Filled once per department. Enter the number of students for Grant and Non-Grant divisions,
-                  practical batches, and the non-teaching staff available and required.
+                  Filled once per department. Choose whether the department is Grant or Non-Grant, then enter the
+                  number of students, practical batches, and the non-teaching staff available and required.
                 </p>
               </div>
             </div>
@@ -192,10 +192,32 @@
                 </div>
               </div>
 
+              <fieldset class="funding-fieldset">
+                <legend>
+                  <span data-i18n="fundingTypeLabel">Department Type</span>
+                  <span class="req">*</span>
+                </legend>
+                <div class="funding-toggle" role="radiogroup" aria-describedby="err-str-fundingType">
+                  <label class="funding-option" for="fundingGrantRadio">
+                    <input type="radio" id="fundingGrantRadio" name="fundingType" value="GRANT" />
+                    <span data-i18n="colGrant">Grant</span>
+                  </label>
+                  <label class="funding-option" for="fundingNonGrantRadio">
+                    <input type="radio" id="fundingNonGrantRadio" name="fundingType" value="NONGRANT" />
+                    <span data-i18n="colNonGrant">Non-Grant</span>
+                  </label>
+                </div>
+                <small class="field-error" id="err-str-fundingType" aria-live="polite"></small>
+              </fieldset>
+
               <label class="checkbox-label strength-practicals-toggle" for="hasPracticalsCheck">
                 <input type="checkbox" id="hasPracticalsCheck" name="hasPracticals" />
                 <span data-i18n="hasPracticalsLabel">This department has practical batches</span>
               </label>
+
+              <p id="fundingChooseHint" class="field-hint" data-i18n="fundingChooseHint">
+                Choose Grant or Non-Grant above to enter student numbers.
+              </p>
 
               <div id="strengthGrid" class="strength-grid" role="group" aria-labelledby="strengthGridCaption">
                 <p id="strengthGridCaption" class="sr-only" data-i18n="strengthTitle">Department Student Strength &amp; Staffing</p>
