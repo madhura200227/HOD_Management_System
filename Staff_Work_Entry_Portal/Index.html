@@ -103,10 +103,10 @@
             <div class="step-heading">
               <span class="step-pill">1</span>
               <div>
-                <h2 data-i18n="step1Title">Your Department &amp; Name</h2>
+                <h2 data-i18n="step1Title">Select Your Name</h2>
                 <p class="card-desc" data-i18n="step1Desc">
-                  First select your department. Then select your own name from the staff list of that department.
-                  Your Biometric Number and Designation fill in automatically.
+                  Select your own name from the staff list. Your Department, Biometric Number, Designation and
+                  timings fill in automatically.
                 </p>
               </div>
             </div>
@@ -114,30 +114,30 @@
 
           <div class="card-body">
             <div class="form-grid">
-              <!-- Department -->
-              <div class="form-field">
-                <label for="departmentSelect">
-                  <span data-i18n="deptLabel">Department</span>
-                  <span class="req" aria-hidden="true">*</span>
-                </label>
-                <select id="departmentSelect" name="department" required disabled>
-                  <option value="">-- Select Department --</option>
-                </select>
-                <small class="field-hint" id="deptHint"></small>
-                <small class="field-error" id="err-department" aria-live="polite"></small>
-              </div>
-
-              <!-- Employee Name (filtered by department, no search) -->
-              <div class="form-field">
+              <!-- Employee Name (all staff, no search) -->
+              <div class="form-field form-field-wide">
                 <label for="employeeSelect">
                   <span data-i18n="empLabel">Your Name</span>
                   <span class="req" aria-hidden="true">*</span>
                 </label>
                 <select id="employeeSelect" name="employeeRecordId" required disabled>
-                  <option value="">-- Select department first --</option>
+                  <option value="">-- Select your name --</option>
                 </select>
                 <small class="field-hint" id="empCountHint"></small>
                 <small class="field-error" id="err-employeeName" aria-live="polite"></small>
+              </div>
+
+              <!-- Department (Auto-populated from the selected name) -->
+              <div class="form-field">
+                <label for="departmentSelect">
+                  <span data-i18n="deptLabel">Department</span>
+                  <span class="req" aria-hidden="true">*</span>
+                  <span class="auto-tag" data-i18n="autoTag">Auto-filled</span>
+                </label>
+                <select id="departmentSelect" name="department" disabled aria-readonly="true">
+                  <option value="">-- Auto-populated --</option>
+                </select>
+                <small class="field-error" id="err-department" aria-live="polite"></small>
               </div>
 
               <!-- Biometric Number (Auto-populated) -->
@@ -220,7 +220,7 @@
           <div class="card-body">
             <div id="activitiesPlaceholder" class="empty-state">
               <p data-i18n="selectEmployeePrompt">
-                Please select your department and your name above to see your work activities.
+                Please select your name above to see your work activities.
               </p>
             </div>
 
