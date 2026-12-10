@@ -5,7 +5,8 @@
  *
  * Same structure as the HOD Work Distribution System, but:
  *  - No HOD selection and no HOD privileges (no history list, no department reports, no Excel export).
- *  - The staff member picks their Department, then their own name from that department's list.
+ *  - The staff member picks their own name from the full staff list (no search bar);
+ *    Department, Biometric No, Designation and timings are auto-filled from Employee_Master.
  *  - Saved records go to separate tabs (Staff_Work_Submissions / Staff_Submission_Activity_Details)
  *    in the same Google Sheet, so HOD records and staff self-entries never mix.
  *  - The PDF download is limited to the staff member's own saved record.

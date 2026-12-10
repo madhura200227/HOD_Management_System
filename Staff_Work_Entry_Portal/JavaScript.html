@@ -3,7 +3,7 @@
    * Client-side controller for the Sir Parashurambhau College
    * Non-Teaching Staff Work Entry Portal (staff self-entry).
    *
-   * Flow: Department -> own name (from that department's staff list) -> activities & hours
+   * Flow: own name (from the full staff list) -> department/biometric/designation auto-filled -> activities & hours
    *       -> declaration -> submit -> download own PDF.
    */
 
@@ -48,8 +48,8 @@
       generatingBtn: 'Generating…',
       empSignLabel: 'Employee Signature',
       hodSignLabel: 'Verified by HOD / Section Head',
-      step1Title: 'Your Department & Name',
-      step1Desc: 'First select your department. Then select your own name from the staff list of that department. Your Biometric Number and Designation fill in automatically.',
+      step1Title: 'Select Your Name',
+      step1Desc: 'Select your own name from the staff list. Your Department, Biometric Number, Designation and timings fill in automatically.',
       deptLabel: 'Department',
       empLabel: 'Your Name',
       bioLabel: 'Biometric Number',
@@ -63,7 +63,7 @@
       metaEmpType: 'Employment Type',
       step2Title: 'Your Work Activities & Hours',
       step2Desc: 'Enter the hours you spend on each activity. Activities shown match your designation.',
-      selectEmployeePrompt: 'Please select your department and your name above to see your work activities.',
+      selectEmployeePrompt: 'Please select your name above to see your work activities.',
       unsupportedTitle: 'Standard 6-Category Activity Sheet Not Applicable',
       regularSubtotalLabel: 'Regular / Weekly Subtotal',
       sessionalSubtotalLabel: 'Sessional / Annual Subtotal',
@@ -80,15 +80,11 @@
       thTime: 'Date & Time',
       thInOut: 'In / Out Time',
       footerText: 'Sir Parashurambhau College, Pune • Non-Teaching Staff Work Entry Portal',
-      selectDeptOpt: '-- Select Department --',
-      selectDeptFirstOpt: '-- Select department first --',
       selectEmpOpt: '-- Select your name --',
-      noEmpInDept: '-- No staff found in this department --',
-      noDepartments: '-- No departments available --',
+      noEmployees: '-- No staff found in the sheet --',
       autoOpt: '-- Auto-populated --',
       hrsUnit: 'hrs',
-      deptHintText: function (n) { return n + (n === 1 ? ' department' : ' departments') + ' available'; },
-      empCountText: function (n) { return n + (n === 1 ? ' staff member' : ' staff members') + ' in this department. Select your own name.'; },
+      empCountText: function (n) { return n + (n === 1 ? ' staff member' : ' staff members') + ' listed as Name [Department • Biometric No • Designation]. Select your own name.'; },
       limitsText: function (maxWeekly) {
         return 'Weekly limit: max ' + maxWeekly + ' hrs • Sessional/Annual: No limit';
       },
@@ -129,8 +125,8 @@
       generatingBtn: 'तयार होत आहे…',
       empSignLabel: 'कर्मचाऱ्याची स्वाक्षरी',
       hodSignLabel: 'विभागप्रमुख / विभाग अधिकारी पडताळणी',
-      step1Title: 'आपला विभाग व नाव',
-      step1Desc: 'प्रथम आपला विभाग निवडा. त्यानंतर त्या विभागाच्या कर्मचारी यादीतून आपले नाव निवडा. आपला बायोमेट्रिक क्रमांक व पदनाम आपोआप भरले जाईल.',
+      step1Title: 'आपले नाव निवडा',
+      step1Desc: 'कर्मचारी यादीतून आपले नाव निवडा. आपला विभाग, बायोमेट्रिक क्रमांक, पदनाम व वेळ आपोआप भरले जातील.',
       deptLabel: 'विभाग',
       empLabel: 'आपले नाव',
       bioLabel: 'बायोमेट्रिक क्रमांक',
@@ -144,7 +140,7 @@
       metaEmpType: 'नेमणूक प्रकार',
       step2Title: 'आपली कामे व कामाचे तास',
       step2Desc: 'प्रत्येक कामासाठी आपण किती तास देता ते भरा. आपल्या पदनामानुसार लागू कामेच दिसतात.',
-      selectEmployeePrompt: 'आपली कामे पाहण्यासाठी कृपया वर आपला विभाग व आपले नाव निवडा.',
+      selectEmployeePrompt: 'आपली कामे पाहण्यासाठी कृपया वर आपले नाव निवडा.',
       unsupportedTitle: 'मानक ६-श्रेणी कार्य तक्ता लागू नाही',
       regularSubtotalLabel: 'नियमित / साप्ताहिक एकूण तास',
       sessionalSubtotalLabel: 'सत्रनिहाय / वार्षिक एकूण तास',
@@ -161,15 +157,11 @@
       thTime: 'दिनांक व वेळ',
       thInOut: 'येण्याची / जाण्याची वेळ',
       footerText: 'सर परशुरामभाऊ महाविद्यालय, पुणे • शिक्षकेतर कर्मचारी कामाची नोंद पोर्टल',
-      selectDeptOpt: '-- विभाग निवडा --',
-      selectDeptFirstOpt: '-- प्रथम विभाग निवडा --',
       selectEmpOpt: '-- आपले नाव निवडा --',
-      noEmpInDept: '-- या विभागात कर्मचारी आढळले नाहीत --',
-      noDepartments: '-- कोणतेही विभाग उपलब्ध नाहीत --',
+      noEmployees: '-- शीटमध्ये कर्मचारी आढळले नाहीत --',
       autoOpt: '-- आपोआप भरेल --',
       hrsUnit: 'तास',
-      deptHintText: function (n) { return 'एकूण ' + n + ' विभाग उपलब्ध'; },
-      empCountText: function (n) { return 'या विभागात ' + n + ' कर्मचारी आहेत. आपले स्वतःचे नाव निवडा.'; },
+      empCountText: function (n) { return 'एकूण ' + n + ' कर्मचारी — नाव [विभाग • बायोमेट्रिक क्र. • पदनाम]. आपले स्वतःचे नाव निवडा.'; },
       limitsText: function (maxWeekly) {
         return 'साप्ताहिक मर्यादा: कमाल ' + maxWeekly + ' तास • सत्रनिहाय / वार्षिक: अमर्यादित';
       },
@@ -231,7 +223,6 @@
   }
 
   function bindDomEvents() {
-    safeBind('departmentSelect', 'change', onDepartmentChange);
     safeBind('employeeSelect', 'change', onEmployeeChange);
     safeBind('inTimeInput', 'input', function () { clearFieldError('inTime'); });
     safeBind('outTimeInput', 'input', function () { clearFieldError('outTime'); });
@@ -274,7 +265,6 @@
       );
     }, 15000);
 
-    var prevDept = document.getElementById('departmentSelect').value;
     var prevEmp = document.getElementById('employeeSelect').value;
 
     google.script.run
@@ -299,14 +289,9 @@
           APP_STATE.activitiesByCategory = d.activitiesByCategory || {};
           APP_STATE.supportedCategories = d.supportedCategories || [];
 
-          populateDepartmentDropdown(isManualRefresh ? prevDept : '');
-          if (isManualRefresh && prevDept) {
-            populateEmployeeDropdown(prevDept, prevEmp);
-            if (document.getElementById('employeeSelect').value !== prevEmp) {
-              clearAutoPopulatedFields();
-            }
-          } else {
-            populateEmployeeDropdown('', '');
+          populateEmployeeDropdown(isManualRefresh ? prevEmp : '');
+          if (!prevEmp || document.getElementById('employeeSelect').value !== prevEmp) {
+            clearAutoPopulatedFields();
           }
           updateHeaderInstitutionFromConfig();
           if (isManualRefresh) {
@@ -359,14 +344,11 @@
     updateHeaderInstitutionFromConfig();
 
     // Preserve selections while updating dynamic labels
-    var prevDept = document.getElementById('departmentSelect').value;
     var prevEmp = document.getElementById('employeeSelect').value;
-    populateDepartmentDropdown(prevDept);
-    populateEmployeeDropdown(prevDept, prevEmp);
+    populateEmployeeDropdown(prevEmp);
 
     if (APP_STATE.selectedEmployee) {
-      var bioSel = document.getElementById('biometricSelect');
-      if (!bioSel.value) clearAutoPopulatedFields();
+      setDepartmentField(APP_STATE.selectedEmployee.department);
       updateEmployeeMetaStrip(APP_STATE.selectedEmployee);
       renderActivitiesForEmployee(APP_STATE.selectedEmployee, true);
     } else {
@@ -392,70 +374,28 @@
   }
 
   /* --------------------------------------------------------------------------
-   * Cascading Dropdowns: Department -> Own Name -> Biometric & Designation
+   * Name dropdown (all staff, no search) -> auto-fill Department, Biometric, Designation
    * ------------------------------------------------------------------------ */
 
-  function populateDepartmentDropdown(preserveDept) {
-    var deptSel = document.getElementById('departmentSelect');
-    var hint = document.getElementById('deptHint');
-    deptSel.innerHTML = '';
-
-    if (APP_STATE.departments.length === 0) {
-      deptSel.appendChild(makeOption('', t('noDepartments')));
-      deptSel.disabled = true;
-      hint.textContent = '';
-      return;
-    }
-
-    deptSel.appendChild(makeOption('', t('selectDeptOpt')));
-    APP_STATE.departments.forEach(function (d) {
-      var label = APP_STATE.lang === 'mr' && d.departmentMr && d.departmentMr !== d.department
-        ? d.departmentMr + ' (' + d.department + ')'
-        : d.department;
-      deptSel.appendChild(makeOption(d.department, label));
+  function getDepartmentLabel(dept) {
+    if (!dept) return '';
+    var match = APP_STATE.departments.find(function (d) {
+      return d.department.toLowerCase() === dept.toLowerCase();
     });
-    deptSel.disabled = false;
-    hint.textContent = t('deptHintText')(APP_STATE.departments.length);
-
-    if (preserveDept && APP_STATE.departments.some(function (d) { return d.department === preserveDept; })) {
-      deptSel.value = preserveDept;
+    if (APP_STATE.lang === 'mr' && match && match.departmentMr && match.departmentMr !== match.department) {
+      return match.departmentMr + ' (' + match.department + ')';
     }
+    return dept;
   }
 
-  function onDepartmentChange() {
-    clearFieldError('department');
-    clearFieldError('employeeName');
-    var dept = document.getElementById('departmentSelect').value;
-    populateEmployeeDropdown(dept, '');
-    clearAutoPopulatedFields();
-    if (dept) {
-      document.getElementById('employeeSelect').focus();
-    }
-  }
-
-  function getEmployeesInDepartment(dept) {
-    if (!dept) return [];
-    var target = dept.toLowerCase();
-    return APP_STATE.employees.filter(function (e) {
-      return (e.department || '').toLowerCase() === target;
-    });
-  }
-
-  function populateEmployeeDropdown(dept, preserveEmpId) {
+  function populateEmployeeDropdown(preserveEmpId) {
     var empSel = document.getElementById('employeeSelect');
     var hint = document.getElementById('empCountHint');
+    var emps = APP_STATE.employees || [];
     empSel.innerHTML = '';
 
-    if (!dept) {
-      empSel.appendChild(makeOption('', t('selectDeptFirstOpt')));
-      empSel.disabled = true;
-      hint.textContent = '';
-      return;
-    }
-
-    var emps = getEmployeesInDepartment(dept);
     if (emps.length === 0) {
-      empSel.appendChild(makeOption('', t('noEmpInDept')));
+      empSel.appendChild(makeOption('', t('noEmployees')));
       empSel.disabled = true;
       hint.textContent = '';
       return;
@@ -463,8 +403,8 @@
 
     empSel.appendChild(makeOption('', t('selectEmpOpt')));
     emps.forEach(function (e) {
-      var label = e.rawDesignation ? e.employeeName + ' — ' + e.rawDesignation : e.employeeName;
-      empSel.appendChild(makeOption(e.employeeRecordId, label));
+      var details = [getDepartmentLabel(e.department), e.biometricNo, e.rawDesignation].filter(Boolean).join(' • ');
+      empSel.appendChild(makeOption(e.employeeRecordId, e.employeeName + (details ? ' [' + details + ']' : '')));
     });
     empSel.disabled = false;
     hint.textContent = t('empCountText')(emps.length);
@@ -496,6 +436,8 @@
     }
 
     APP_STATE.selectedEmployee = emp;
+    clearFieldError('department');
+    setDepartmentField(emp.department);
 
     var bioSel = document.getElementById('biometricSelect');
     bioSel.innerHTML = '';
@@ -525,9 +467,21 @@
     strip.classList.remove('hidden');
   }
 
+  function setDepartmentField(dept) {
+    var deptSel = document.getElementById('departmentSelect');
+    deptSel.innerHTML = '';
+    if (dept) {
+      deptSel.appendChild(makeOption(dept, getDepartmentLabel(dept)));
+      deptSel.value = dept;
+    } else {
+      deptSel.appendChild(makeOption('', t('autoOpt')));
+    }
+  }
+
   function clearAutoPopulatedFields() {
     APP_STATE.selectedEmployee = null;
     APP_STATE.currentHoursDraft = {};
+    setDepartmentField('');
 
     var bioSel = document.getElementById('biometricSelect');
     bioSel.innerHTML = '';
@@ -808,7 +762,7 @@
     var outTime = (document.getElementById('outTimeInput').value || '').trim();
     var confirmed = document.getElementById('declarationCheck').checked;
 
-    if (!dept) { setFieldError('department', 'departmentSelect', t('errRequired')); valid = false; }
+    if (empId && !dept) { setFieldError('department', 'departmentSelect', t('errRequired')); valid = false; }
     if (!empId) { setFieldError('employeeName', 'employeeSelect', t('errRequired')); valid = false; }
     if (empId && !bio) { setFieldError('biometricNo', 'biometricSelect', t('errRequired')); valid = false; }
     if (empId && !desig) { setFieldError('rawDesignation', 'designationSelect', t('errRequired')); valid = false; }
@@ -1135,7 +1089,7 @@
     document.getElementById('workEntryForm').classList.remove('hidden');
     resetFormState();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    document.getElementById('departmentSelect').focus();
+    document.getElementById('employeeSelect').focus();
   }
 
   function resetFormState() {
@@ -1144,8 +1098,7 @@
     APP_STATE.existingSubmission = null;
     document.getElementById('remarksInput').value = '';
     document.getElementById('declarationCheck').checked = false;
-    document.getElementById('departmentSelect').value = '';
-    populateEmployeeDropdown('', '');
+    populateEmployeeDropdown('');
     clearAutoPopulatedFields();
   }
 
