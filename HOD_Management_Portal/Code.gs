@@ -632,6 +632,11 @@ function readHodMappingsDirect_(ss) {
       authorityGroup: normalizeSpaces_(row[7])
     });
   }
+  list.sort(function(a, b) {
+    var byHod = a.hodName.localeCompare(b.hodName);
+    if (byHod !== 0) return byHod;
+    return a.department.localeCompare(b.department);
+  });
   return list;
 }
 

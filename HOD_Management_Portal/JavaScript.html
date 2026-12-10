@@ -455,11 +455,20 @@
     sel.appendChild(makeOption('', t('selectHodOpt')));
 
     var seen = {};
+    var items = [];
     APP_STATE.hodMappings.forEach(function (m) {
       if (seen[m.hodName]) return;
       seen[m.hodName] = m;
       var label = m.hodRole ? m.hodName + ' (' + m.hodRole + ')' : m.hodName;
-      sel.appendChild(makeOption(m.hodName, label));
+      items.push({ value: m.hodName, label: label });
+    });
+
+    items.sort(function (a, b) {
+      return a.label.localeCompare(b.label);
+    });
+
+    items.forEach(function (item) {
+      sel.appendChild(makeOption(item.value, item.label));
     });
 
     if (preserveValue) {
