@@ -1002,23 +1002,119 @@
     }
   }
 
+  @page {
+    size: A4 portrait;
+    margin: 9mm 11mm;
+  }
+
   @media print {
+    html,
     body {
-      background: #ffffff;
+      background: #ffffff !important;
+      margin: 0 !important;
+      padding: 0 !important;
     }
 
     .skip-link,
+    .inst-header,
     .header-controls,
     #workEntryForm,
+    .receipt-header,
     .receipt-actions,
     #alertBanner,
-    #loadingBanner {
+    #loadingBanner,
+    .app-footer {
       display: none !important;
     }
 
+    .main-container {
+      max-width: none !important;
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+
     .receipt-card {
-      border: 1px solid #999 !important;
+      border: 1.5px solid #7A1C24 !important;
+      border-radius: 6px !important;
       box-shadow: none !important;
+      margin: 0 !important;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .receipt-card .card-body {
+      padding: 12px 14px !important;
+    }
+
+    .report-banner {
+      padding-bottom: 6px !important;
+      margin-bottom: 10px !important;
+    }
+
+    .report-banner h3 {
+      font-size: 13.5px !important;
+    }
+
+    .report-banner p,
+    .report-banner strong {
+      font-size: 10.5px !important;
+    }
+
+    .receipt-meta-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+      gap: 6px !important;
+      margin-bottom: 10px !important;
+    }
+
+    .receipt-kv {
+      padding: 5px 7px !important;
+    }
+
+    .receipt-kv span {
+      font-size: 9px !important;
+    }
+
+    .receipt-kv strong {
+      font-size: 10.5px !important;
+    }
+
+    .data-table {
+      font-size: 10.2px !important;
+    }
+
+    .data-table th,
+    .data-table td {
+      padding: 5px 7px !important;
+      line-height: 1.28 !important;
+    }
+
+    .data-table tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .data-table th:last-child,
+    .data-table td:last-child {
+      white-space: nowrap !important;
+      text-align: right !important;
+    }
+
+    .report-signatures {
+      margin-top: 12px !important;
+      padding-top: 4px !important;
+      gap: 18px !important;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .sig-box {
+      padding-top: 20px !important;
+      font-size: 10px !important;
+    }
+
+    .sig-rule {
+      margin-bottom: 4px !important;
     }
   }
 
