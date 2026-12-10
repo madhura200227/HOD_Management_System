@@ -35,7 +35,7 @@ var STRENGTH_FUNDING = [
  * Header row for Department_Strength. Readers look columns up by header name.
  */
 function getDepartmentStrengthHeaders_() {
-  var headers = ['Record_ID', 'Timestamp', 'HOD_Name', 'Department', 'Has_Practicals'];
+  var headers = ['Record_ID', 'Timestamp', 'HOD_Name', 'Department', 'Has_Practicals', 'Funding_Type'];
   for (var l = 0; l < STRENGTH_LEVELS.length; l++) {
     for (var f = 0; f < STRENGTH_FUNDING.length; f++) {
       var prefix = STRENGTH_LEVELS[l].key + '_' + STRENGTH_FUNDING[f].colPart + '_';

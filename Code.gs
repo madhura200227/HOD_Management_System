@@ -609,8 +609,13 @@ function saveDepartmentStrength(payload) {
     }
 
     var hasPracticals = payload.hasPracticals === true;
+    // A department is either Grant or Non-Grant; only that division's figures are stored.
+    var fundingType = payload.fundingType === 'GRANT' || payload.fundingType === 'NONGRANT' ? payload.fundingType : '';
     var levelsIn = payload.levels && typeof payload.levels === 'object' ? payload.levels : {};
     var fieldErrors = {};
+    if (!fundingType) {
+      fieldErrors['str-fundingType'] = 'Select Grant or Non-Grant / अनुदानित किंवा विनाअनुदानित निवडा.';
+    }
     var levelsOut = {};
     var totals = { grant: 0, nonGrant: 0, batches: 0 };
 
@@ -619,7 +624,7 @@ function saveDepartmentStrength(payload) {
       levelsOut[lvKey] = {};
       for (var f = 0; f < STRENGTH_FUNDING.length; f++) {
         var fKey = STRENGTH_FUNDING[f].key;
-        var cell = levelsIn[lvKey] && levelsIn[lvKey][fKey] ? levelsIn[lvKey][fKey] : {};
+        var cell = fKey === fundingType && levelsIn[lvKey] && levelsIn[lvKey][fKey] ? levelsIn[lvKey][fKey] : {};
         var base = 'str-' + lvKey + '-' + fKey + '-';
 
         var students = parseCount_(cell.students, STRENGTH_LIMITS.MAX_STUDENTS);
@@ -686,6 +691,7 @@ function saveDepartmentStrength(payload) {
       hodName: hodMatch.hodName,
       department: hodMatch.department,
       hasPracticals: hasPracticals,
+      fundingType: fundingType,
       levels: levelsOut,
       totalStudentsGrant: totals.grant,
       totalStudentsNonGrant: totals.nonGrant,
@@ -698,7 +704,14 @@ function saveDepartmentStrength(payload) {
       remarks: remarks
     };
 
-    var row = [recordId, now, hodMatch.hodName, hodMatch.department, hasPracticals ? 'YES' : 'NO'];
+    var row = [
+      recordId,
+      now,
+      hodMatch.hodName,
+      hodMatch.department,
+      hasPracticals ? 'YES' : 'NO',
+      fundingType === 'GRANT' ? 'Grant' : 'Non-Grant'
+    ];
     for (var rl = 0; rl < STRENGTH_LEVELS.length; rl++) {
       for (var rf = 0; rf < STRENGTH_FUNDING.length; rf++) {
         var c = levelsOut[STRENGTH_LEVELS[rl].key][STRENGTH_FUNDING[rf].key];
