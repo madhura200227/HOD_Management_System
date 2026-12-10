@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#581118" />
+  <title>Sir Parashurambhau College, Pune | Non-Teaching Staff Work Entry</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+  <?!= include('Stylesheet'); ?>
+</head>
+
+<body>
+  <a class="skip-link" href="#workEntryForm" data-i18n="skipLink">Skip to form</a>
+  <div class="app-shell">
+    <!-- Institutional Header -->
+    <header class="inst-header">
+      <div class="inst-header-inner">
+        <div class="inst-brand">
+          <div class="inst-crest" aria-hidden="true">SP</div>
+          <div class="inst-titles">
+            <p class="inst-society" data-i18n="societyName">
+              Shikshana Prasaraka Mandali's
+            </p>
+            <h1 class="inst-college" data-i18n="collegeName">
+              Sir Parashurambhau College, Pune (Empowered Autonomous)
+            </h1>
+            <p class="inst-subtitle" data-i18n="appTitle">
+              Non-Teaching Staff Work Entry Portal
+            </p>
+          </div>
+        </div>
+
+        <div class="header-controls">
+          <div class="lang-switch" role="group" aria-label="Language / भाषा">
+            <button type="button" id="langBtnEn" class="lang-btn active" data-lang="en" onclick="setLanguage('en')">
+              English
+            </button>
+            <button type="button" id="langBtnMr" class="lang-btn" data-lang="mr" onclick="setLanguage('mr')">
+              मराठी
+            </button>
+          </div>
+          <button type="button" id="refreshDataBtn" class="btn-outline-light" onclick="loadInitialData(true)">
+            <span data-i18n="refreshBtn">Refresh Data</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="main-container">
+      <!-- Loading Banner -->
+      <div id="loadingBanner" class="status-banner info" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <span data-i18n="loadingData">Loading staff list from Google Sheets…</span>
+      </div>
+
+      <!-- Feedback Banner (Error / Success) -->
+      <div id="alertBanner" class="status-banner hidden" role="alert" aria-live="polite">
+        <div class="alert-content">
+          <strong id="alertTitle"></strong>
+          <p id="alertMessage"></p>
+          <button type="button" id="alertActionBtn" class="btn-secondary btn-sm hidden"
+            onclick="downloadExistingPdf()" data-i18n="downloadSavedPdfBtn">
+            Download my saved PDF
+          </button>
+        </div>
+        <button type="button" class="alert-close" onclick="hideAlert()" aria-label="Close alert">&times;</button>
+      </div>
+
+      <!-- Success Receipt & Own PDF Panel -->
+      <section id="receiptSection" class="card receipt-card hidden" aria-live="polite">
+        <div class="card-header receipt-header">
+          <div>
+            <span class="badge badge-success" data-i18n="savedBadge">Saved to Google Sheets</span>
+            <h2 data-i18n="receiptTitle">Your Work Entry Report</h2>
+          </div>
+          <div class="receipt-actions">
+            <button type="button" id="downloadPdfBtn" class="btn-primary" onclick="downloadMyPdf()">
+              <span id="downloadPdfSpinner" class="spinner hidden" aria-hidden="true"></span>
+              <span id="downloadPdfText" data-i18n="downloadPdfBtn">Download My PDF</span>
+            </button>
+            <button type="button" class="btn-secondary" onclick="window.print()" data-i18n="printReceiptBtn">
+              Print / Save PDF
+            </button>
+            <button type="button" class="btn-secondary" onclick="startNewForm()" data-i18n="newFormBtn">
+              Start New Form
+            </button>
+          </div>
+        </div>
+        <div id="receiptBody" class="card-body"></div>
+      </section>
+
+      <!-- Staff Work Entry Form -->
+      <form id="workEntryForm" novalidate onsubmit="handleFormSubmit(event)">
+        <!-- Step 1: Department & Own Name -->
+        <section class="card">
+          <div class="card-header">
+            <div class="step-heading">
+              <span class="step-pill">1</span>
+              <div>
+                <h2 data-i18n="step1Title">Your Department &amp; Name</h2>
+                <p class="card-desc" data-i18n="step1Desc">
+                  First select your department. Then select your own name from the staff list of that department.
+                  Your Biometric Number and Designation fill in automatically.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="form-grid">
+              <!-- Department -->
+              <div class="form-field">
+                <label for="departmentSelect">
+                  <span data-i18n="deptLabel">Department</span>
+                  <span class="req" aria-hidden="true">*</span>
+                </label>
+                <select id="departmentSelect" name="department" required disabled>
+                  <option value="">-- Select Department --</option>
+                </select>
+                <small class="field-hint" id="deptHint"></small>
+                <small class="field-error" id="err-department" aria-live="polite"></small>
+              </div>
+
+              <!-- Employee Name (filtered by department, no search) -->
+              <div class="form-field">
+                <label for="employeeSelect">
+                  <span data-i18n="empLabel">Your Name</span>
+                  <span class="req" aria-hidden="true">*</span>
+                </label>
+                <select id="employeeSelect" name="employeeRecordId" required disabled>
+                  <option value="">-- Select department first --</option>
+                </select>
+                <small class="field-hint" id="empCountHint"></small>
+                <small class="field-error" id="err-employeeName" aria-live="polite"></small>
+              </div>
+
+              <!-- Biometric Number (Auto-populated) -->
+              <div class="form-field">
+                <label for="biometricSelect">
+                  <span data-i18n="bioLabel">Biometric Number</span>
+                  <span class="req" aria-hidden="true">*</span>
+                  <span class="auto-tag" data-i18n="autoTag">Auto-filled</span>
+                </label>
+                <select id="biometricSelect" name="biometricNo" disabled aria-readonly="true">
+                  <option value="">-- Auto-populated --</option>
+                </select>
+                <small class="field-error" id="err-biometricNo" aria-live="polite"></small>
+              </div>
+
+              <!-- Designation (Auto-populated) -->
+              <div class="form-field">
+                <label for="designationSelect">
+                  <span data-i18n="desigLabel">Designation</span>
+                  <span class="req" aria-hidden="true">*</span>
+                  <span class="auto-tag" data-i18n="autoTag">Auto-filled</span>
+                </label>
+                <select id="designationSelect" name="rawDesignation" disabled aria-readonly="true">
+                  <option value="">-- Auto-populated --</option>
+                </select>
+                <small class="field-error" id="err-rawDesignation" aria-live="polite"></small>
+              </div>
+
+              <!-- In Time & Out Time -->
+              <div class="form-field">
+                <label for="inTimeInput">
+                  <span data-i18n="inTimeLabel">In Time (Arrival)</span>
+                  <span class="req" aria-hidden="true">*</span>
+                </label>
+                <input type="time" id="inTimeInput" name="inTime" required />
+                <small class="field-hint" data-i18n="inTimeHint">e.g. 10:00 AM</small>
+                <small class="field-error" id="err-inTime" aria-live="polite"></small>
+              </div>
+
+              <div class="form-field">
+                <label for="outTimeInput">
+                  <span data-i18n="outTimeLabel">Out Time (Departure)</span>
+                  <span class="req" aria-hidden="true">*</span>
+                </label>
+                <input type="time" id="outTimeInput" name="outTime" required />
+                <small class="field-hint" data-i18n="outTimeHint">e.g. 05:30 PM</small>
+                <small class="field-error" id="err-outTime" aria-live="polite"></small>
+              </div>
+            </div>
+
+            <!-- Employee Verified Meta Strip -->
+            <div id="employeeMetaStrip" class="meta-strip hidden">
+              <div class="meta-item">
+                <span class="meta-label" data-i18n="metaCategory">Work Category</span>
+                <strong id="metaWorkCategory" class="meta-value"></strong>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label" data-i18n="metaEmpType">Employment Type</span>
+                <strong id="metaEmpType" class="meta-value"></strong>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 2: Dynamic Bilingual Work Activities -->
+        <section class="card">
+          <div class="card-header">
+            <div class="step-heading">
+              <span class="step-pill">2</span>
+              <div>
+                <h2 data-i18n="step2Title">Your Work Activities &amp; Hours</h2>
+                <p class="card-desc" data-i18n="step2Desc">
+                  Enter the hours you spend on each activity. Activities shown match your designation.
+                </p>
+              </div>
+            </div>
+            <div id="categoryLimitsBadge" class="limits-pill hidden"></div>
+          </div>
+
+          <div class="card-body">
+            <div id="activitiesPlaceholder" class="empty-state">
+              <p data-i18n="selectEmployeePrompt">
+                Please select your department and your name above to see your work activities.
+              </p>
+            </div>
+
+            <div id="unsupportedCategoryBox" class="status-banner warning hidden">
+              <div class="alert-content">
+                <strong data-i18n="unsupportedTitle">Standard 6-Category Activity Sheet Not Applicable</strong>
+                <p id="unsupportedCategoryMsg"></p>
+              </div>
+            </div>
+
+            <div id="activitiesContainer" class="hidden"></div>
+
+            <!-- Read-Only Totals Bar -->
+            <div id="totalsSummaryBox" class="totals-box hidden">
+              <div class="totals-grid">
+                <div id="regularSubtotalItem" class="total-card hidden">
+                  <span class="total-label" data-i18n="regularSubtotalLabel">Regular / Weekly Subtotal</span>
+                  <input type="text" id="regularSubtotalDisplay" class="total-readonly" value="0.00 hrs" readonly
+                    tabindex="-1" aria-label="Regular hours subtotal" />
+                </div>
+                <div id="sessionalSubtotalItem" class="total-card hidden">
+                  <span class="total-label" data-i18n="sessionalSubtotalLabel">Sessional / Annual Subtotal</span>
+                  <input type="text" id="sessionalSubtotalDisplay" class="total-readonly" value="0.00 hrs" readonly
+                    tabindex="-1" aria-label="Sessional hours subtotal" />
+                </div>
+                <div class="total-card total-card-grand">
+                  <span class="total-label" data-i18n="grandTotalLabel">Total Working Hours (Auto-Calculated)</span>
+                  <input type="text" id="totalHoursDisplay" class="total-readonly grand" value="0.00 hrs" readonly
+                    tabindex="-1" aria-live="polite" aria-label="Total working hours" />
+                </div>
+              </div>
+              <div class="hours-meter-wrap">
+                <div class="hours-meter-bar">
+                  <div id="hoursMeterFill" class="hours-meter-fill" style="width: 0%"></div>
+                </div>
+                <small id="hoursLimitNote" class="hours-limit-note"></small>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 3: Remarks, Declaration & Submission -->
+        <section class="card" id="submissionCard">
+          <div class="card-header">
+            <div class="step-heading">
+              <span class="step-pill">3</span>
+              <div>
+                <h2 data-i18n="step3Title">Declaration &amp; Submission</h2>
+                <p class="card-desc" data-i18n="step3Desc">
+                  Check your hours carefully. After you submit, you can download your own PDF report.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="form-field">
+              <label for="remarksInput" data-i18n="remarksLabel">Additional Remarks / Special Duties (Optional)</label>
+              <textarea id="remarksInput" name="remarks" rows="2" maxlength="500"
+                placeholder="Optional notes about your workload or special duties…"></textarea>
+            </div>
+
+            <div class="declaration-box">
+              <label class="checkbox-label" for="declarationCheck">
+                <input type="checkbox" id="declarationCheck" name="confirmedDeclaration" />
+                <span data-i18n="declarationText">
+                  I declare that the above details and working hours are true and correct to the best of my knowledge.
+                </span>
+              </label>
+              <small class="field-error" id="err-confirmedDeclaration" aria-live="polite"></small>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" class="btn-secondary" onclick="resetFormState()" data-i18n="resetBtn">
+                Reset Form
+              </button>
+              <button type="submit" id="submitBtn" class="btn-primary">
+                <span id="submitBtnSpinner" class="spinner hidden" aria-hidden="true"></span>
+                <span id="submitBtnText" data-i18n="submitBtn">Submit My Work Entry</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </form>
+    </main>
+
+    <footer class="app-footer">
+      <p data-i18n="footerText">
+        Sir Parashurambhau College, Pune &bull; Non-Teaching Staff Work Entry Portal
+      </p>
+    </footer>
+  </div>
+
+  <?!= include('JavaScript'); ?>
+</body>
+
+</html>
