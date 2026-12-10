@@ -1,6 +1,6 @@
 # Non-Teaching Staff Work Entry Portal
 
-Staff self-entry version of the **HOD Work Distribution System** in the parent folder, for
+Staff self-entry version of the **HOD Work Distribution System** (`../HOD_Management_Portal`), for
 **Shikshana Prasaraka Mandali's Sir Parashurambhau College, Pune (Empowered Autonomous)**.
 
 Same structure, same bilingual (English / मराठी) UI, same 6 work categories and activities —
@@ -28,7 +28,7 @@ Other rules:
 ## Files
 
 ```text
-Staff_Work_Entry_Portal/
+Non_Teaching_Staff_Portal/
 ├── appsscript.json     # Manifest (Asia/Kolkata, V8) — same as the HOD app
 ├── Code.gs             # doGet, data loading, submitStaffWorkEntry, exportMyWorkPdf
 ├── Setup.gs            # Creates the two Staff_* tabs; never resets shared tabs
@@ -67,7 +67,7 @@ After any code change: **Deploy → Manage deployments → Edit → Version: New
 ## Local preview (no Google account needed)
 
 ```powershell
-node HOD_Management_System/Staff_Work_Entry_Portal/dev/preview-server.js
+node HOD_Management_System/Non_Teaching_Staff_Portal/dev/preview-server.js
 ```
 
 Open <http://localhost:8787>. It runs the real `Code.gs` / `Setup.gs` against an in-memory sheet
