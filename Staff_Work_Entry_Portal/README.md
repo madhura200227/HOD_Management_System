@@ -10,14 +10,15 @@ but filled in by the staff member themselves.
 
 | HOD app (parent folder) | Staff portal (this folder) |
 |---|---|
-| Select HOD / Authority, then department | No HOD field — staff select their **Department** |
-| Search bar over **all** employees | **No search bar** — only staff of the selected department are listed; the staff member picks **their own name** |
+| Select HOD / Authority, then department | No HOD field |
+| Search bar over all employees | **No search bar** — one dropdown lists **all staff** from `Employee_Master` as *Name [Department • Biometric No • Designation]*; the staff member picks **their own name** |
+| Department chosen by HOD | **Department, Biometric No, Designation, In/Out time auto-filled** from the selected name |
 | History of saved submissions for that HOD | No history list (staff cannot see others' entries) |
 | Department PDF, department Excel, employee Excel | Only **"Download My PDF"** (their own report) + Print |
 | Saves to `Work_Submissions` | Saves to **`Staff_Work_Submissions`** and **`Staff_Submission_Activity_Details`** (same Google Sheet, separate tabs) |
 
 Other rules:
-- The server checks that the chosen name really belongs to the chosen department.
+- The server re-checks the name, Biometric No, Designation and Department against `Employee_Master`.
 - One entry per staff member per work period. A repeat attempt is blocked and offers
   "Download my saved PDF" instead.
 - The PDF download needs both the Submission ID **and** the staff member's Biometric No,
@@ -33,7 +34,7 @@ Staff_Work_Entry_Portal/
 ├── Setup.gs            # Creates the two Staff_* tabs; never resets shared tabs
 ├── Index.html          # Page layout
 ├── Stylesheet.html     # Same institutional styling as the HOD app
-├── JavaScript.html     # Department -> own name -> hours -> submit -> own PDF
+├── JavaScript.html     # Own name -> auto-fill -> hours -> submit -> own PDF
 ├── .claspignore        # Keeps dev/ and README out of a clasp push
 └── dev/                # Local preview only (never deployed)
     ├── mock-gas.js
@@ -70,5 +71,5 @@ node HOD_Management_System/Staff_Work_Entry_Portal/dev/preview-server.js
 ```
 
 Open <http://localhost:8787>. It runs the real `Code.gs` / `Setup.gs` against an in-memory sheet
-with 10 **sample** staff in 5 departments. Nothing is sent to Google. Because real PDF conversion
+with 10 **sample** staff across 5 departments. Nothing is sent to Google. Because real PDF conversion
 only exists inside Apps Script, the preview's "Download My PDF" gives an `.html` copy of the report.
