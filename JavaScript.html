@@ -56,7 +56,7 @@
       step1bTitle: 'Employee Selection',
       step1bDesc: 'Choose any employee from the shared directory to auto-fill Biometric Number and Designation.',
       strengthTitle: 'Department Student Strength & Staffing',
-      strengthDesc: 'Filled once per department. Enter the number of students for Grant and Non-Grant divisions, practical batches, and the non-teaching staff available and required.',
+      strengthDesc: 'Filled once per department. Choose whether the department is Grant or Non-Grant, then enter the number of students, practical batches, and the non-teaching staff available and required.',
       strengthSelectPrompt: 'Select the HOD and Department above to enter student strength.',
       strengthEditBtn: 'Update figures…',
       strengthFirstTimeTitle: 'First time for this department',
@@ -79,6 +79,10 @@
       grpJR: 'Junior College',
       grpUG: 'Undergraduate (UG)',
       grpPG: 'Postgraduate (PG)',
+      fundingTypeLabel: 'Department Type',
+      fundingChooseHint: 'Choose Grant or Non-Grant above to enter student numbers.',
+      totFunding: 'Department Type',
+      errFundingType: 'Select Grant or Non-Grant.',
       totGrant: 'Grant Students',
       totNonGrant: 'Non-Grant Students',
       totStudents: 'Total Students',
@@ -200,7 +204,7 @@
       step1bTitle: 'कर्मचारी निवड',
       step1bDesc: 'सर्व कर्मचाऱ्यांच्या सामायिक यादीतून कर्मचारी निवडल्यावर बायोमेट्रिक क्रमांक व पदनाम आपोआप भरतात.',
       strengthTitle: 'विभागाची विद्यार्थी संख्या व कर्मचारी स्थिती',
-      strengthDesc: 'प्रत्येक विभागासाठी एकदाच भरावे. अनुदानित व विनाअनुदानित तुकड्यांची विद्यार्थी संख्या, प्रात्यक्षिक बॅचेस आणि उपलब्ध व आवश्यक शिक्षकेतर कर्मचारी भरा.',
+      strengthDesc: 'प्रत्येक विभागासाठी एकदाच भरावे. विभाग अनुदानित आहे की विनाअनुदानित ते निवडा, नंतर विद्यार्थी संख्या, प्रात्यक्षिक बॅचेस आणि उपलब्ध व आवश्यक शिक्षकेतर कर्मचारी भरा.',
       strengthSelectPrompt: 'विद्यार्थी संख्या भरण्यासाठी वर विभागप्रमुख व विभाग निवडा.',
       strengthEditBtn: 'माहिती अद्ययावत करा…',
       strengthFirstTimeTitle: 'या विभागासाठी प्रथमच',
@@ -223,6 +227,10 @@
       grpJR: 'कनिष्ठ महाविद्यालय',
       grpUG: 'पदवी (UG)',
       grpPG: 'पदव्युत्तर (PG)',
+      fundingTypeLabel: 'विभागाचा प्रकार',
+      fundingChooseHint: 'विद्यार्थी संख्या भरण्यासाठी वर अनुदानित किंवा विनाअनुदानित निवडा.',
+      totFunding: 'विभागाचा प्रकार',
+      errFundingType: 'अनुदानित किंवा विनाअनुदानित निवडा.',
       totGrant: 'अनुदानित विद्यार्थी',
       totNonGrant: 'विनाअनुदानित विद्यार्थी',
       totStudents: 'एकूण विद्यार्थी',
@@ -373,6 +381,8 @@
       clearFieldError('confirmedDeclaration');
     });
     safeBind('hasPracticalsCheck', 'change', updateStrengthLiveTotals);
+    safeBind('fundingGrantRadio', 'change', onFundingTypeChange);
+    safeBind('fundingNonGrantRadio', 'change', onFundingTypeChange);
     safeBind('staffAvailableInput', 'input', function () {
       clearStrengthError('str-staffAvailable');
       updateStrengthLiveTotals();
@@ -1735,6 +1745,32 @@
   var STRENGTH_FIELDS = ['students', 'batches', 'batchStrength'];
   var STRENGTH_GROUP_KEYS = { JR: 'grpJR', UG: 'grpUG', PG: 'grpPG' };
 
+  // A department is either Grant or Non-Grant, so only one set of columns is filled.
+  function activeFunds(fundingType) {
+    return fundingType === 'GRANT' || fundingType === 'NONGRANT' ? [fundingType] : [];
+  }
+
+  function fundLabel(fund) {
+    return fund === 'GRANT' ? t('colGrant') : fund === 'NONGRANT' ? t('colNonGrant') : '—';
+  }
+
+  function getFundingRadioValue() {
+    var r = document.querySelector('input[name="fundingType"]:checked');
+    return r ? r.value : '';
+  }
+
+  function onFundingTypeChange() {
+    clearStrengthError('str-fundingType');
+    buildStrengthEditor(readStrengthEditorValues());
+  }
+
+  function strengthFieldElId(id) {
+    if (id === 'str-staffAvailable') return 'staffAvailableInput';
+    if (id === 'str-additionalStaff') return 'additionalStaffInput';
+    if (id === 'str-fundingType') return 'fundingGrantRadio';
+    return id;
+  }
+
   function getSelectedDeptKey() {
     var hod = document.getElementById('hodSelect').value;
     var dept = document.getElementById('departmentSelect').value;
@@ -1798,6 +1834,7 @@
       values = recordToEditorValues(saved);
     } else {
       values = {
+        fundingType: '',
         hasPracticals: false,
         cells: {},
         staffAvailable: String(getEmployeeCountForDept(document.getElementById('departmentSelect').value)),
@@ -1824,7 +1861,10 @@
         });
       });
     });
+    var fundingType = rec.fundingType ||
+      (Number(rec.totalStudentsNonGrant) > 0 && !Number(rec.totalStudentsGrant) ? 'NONGRANT' : 'GRANT');
     return {
+      fundingType: fundingType,
       hasPracticals: Boolean(rec.hasPracticals),
       cells: cells,
       staffAvailable: String(rec.staffAvailable),
@@ -1842,6 +1882,13 @@
     document.getElementById('hasPracticalsCheck').checked = Boolean(values.hasPracticals);
     grid.classList.toggle('no-practicals', !values.hasPracticals);
 
+    var funds = activeFunds(values.fundingType);
+    document.querySelectorAll('input[name="fundingType"]').forEach(function (r) {
+      r.checked = r.value === values.fundingType;
+    });
+    document.getElementById('fundingChooseHint').classList.toggle('hidden', funds.length > 0);
+    grid.classList.toggle('hidden', funds.length === 0);
+
     var table = document.createElement('table');
     table.className = 'strength-table';
 
@@ -1852,7 +1899,7 @@
     thClass.scope = 'col';
     thClass.textContent = t('colClass');
     tr1.appendChild(thClass);
-    STRENGTH_FUNDS.forEach(function (fund) {
+    funds.forEach(function (fund) {
       var th = document.createElement('th');
       th.scope = 'colgroup';
       th.colSpan = 3;
@@ -1862,7 +1909,7 @@
       tr1.appendChild(th);
     });
     var tr2 = document.createElement('tr');
-    STRENGTH_FUNDS.forEach(function (fund) {
+    funds.forEach(function (fund) {
       STRENGTH_FIELDS.forEach(function (field) {
         var th = document.createElement('th');
         th.scope = 'col';
@@ -1883,7 +1930,7 @@
         var gr = document.createElement('tr');
         gr.className = 'group-row';
         var gth = document.createElement('th');
-        gth.colSpan = 7;
+        gth.colSpan = 1 + funds.length * 3;
         gth.scope = 'colgroup';
         gth.textContent = t(STRENGTH_GROUP_KEYS[lv.group] || 'grpUG');
         gr.appendChild(gth);
@@ -1901,7 +1948,7 @@
       rth.appendChild(sub);
       row.appendChild(rth);
 
-      STRENGTH_FUNDS.forEach(function (fund) {
+      funds.forEach(function (fund) {
         STRENGTH_FIELDS.forEach(function (field) {
           var id = strengthInputId(lv.key, fund, field);
           var td = document.createElement('td');
@@ -1910,7 +1957,7 @@
           var lbl = document.createElement('label');
           lbl.className = 'cell-label';
           lbl.htmlFor = id;
-          lbl.textContent = (fund === 'GRANT' ? t('colGrant') : t('colNonGrant')) + ' — ' + t(fieldLabelKey(field));
+          lbl.textContent = t(fieldLabelKey(field));
 
           var input = document.createElement('input');
           input.type = 'number';
@@ -1921,7 +1968,7 @@
           input.inputMode = 'numeric';
           input.placeholder = '0';
           input.setAttribute('aria-label',
-            (APP_STATE.lang === 'mr' ? lv.labelMr : lv.labelEn) + ' — ' + lbl.textContent);
+            (APP_STATE.lang === 'mr' ? lv.labelMr : lv.labelEn) + ' — ' + fundLabel(fund) + ' — ' + lbl.textContent);
           input.value = values.cells && values.cells[id] ? values.cells[id] : '';
           input.addEventListener('input', function () {
             clearStrengthError(id);
@@ -1965,6 +2012,7 @@
       cells[inputs[i].id] = inputs[i].value.trim();
     }
     return {
+      fundingType: getFundingRadioValue(),
       hasPracticals: document.getElementById('hasPracticalsCheck').checked,
       cells: cells,
       staffAvailable: document.getElementById('staffAvailableInput').value.trim(),
@@ -1982,7 +2030,7 @@
   function computeStrengthTotals(values) {
     var grant = 0, nonGrant = 0, batches = 0;
     (APP_STATE.strengthLevels || []).forEach(function (lv) {
-      STRENGTH_FUNDS.forEach(function (fund) {
+      activeFunds(values.fundingType).forEach(function (fund) {
         var s = toCount(values.cells[strengthInputId(lv.key, fund, 'students')]) || 0;
         if (fund === 'GRANT') grant += s; else nonGrant += s;
         if (values.hasPracticals) {
@@ -1993,6 +2041,7 @@
     var staff = toCount(values.staffAvailable) || 0;
     var extra = toCount(values.additionalStaff) || 0;
     return {
+      fundingType: values.fundingType,
       grant: grant,
       nonGrant: nonGrant,
       total: grant + nonGrant,
@@ -2012,8 +2061,7 @@
   function buildTotalsCards(container, totals, hasPracticals) {
     container.innerHTML = '';
     var items = [
-      [t('totGrant'), String(totals.grant)],
-      [t('totNonGrant'), String(totals.nonGrant)],
+      [t('totFunding'), fundLabel(totals.fundingType)],
       [t('totStudents'), String(totals.total)]
     ];
     if (hasPracticals) items.push([t('totBatches'), String(totals.batches)]);
@@ -2046,11 +2094,12 @@
     var table = document.getElementById('strengthSummaryTable');
     table.innerHTML = '';
     var practical = Boolean(rec.hasPracticals);
+    var summaryFunds = rec.fundingType ? [rec.fundingType] : STRENGTH_FUNDS;
 
     var thead = document.createElement('thead');
     var htr = document.createElement('tr');
     var heads = [t('colClass')];
-    STRENGTH_FUNDS.forEach(function (fund) {
+    summaryFunds.forEach(function (fund) {
       var fl = fund === 'GRANT' ? t('colGrant') : t('colNonGrant');
       heads.push(fl + ' — ' + t('colStudents'));
       if (practical) {
@@ -2074,7 +2123,7 @@
       th.scope = 'row';
       th.textContent = APP_STATE.lang === 'mr' ? lv.labelMr : lv.labelEn;
       tr.appendChild(th);
-      STRENGTH_FUNDS.forEach(function (fund) {
+      summaryFunds.forEach(function (fund) {
         var c = rec.levels && rec.levels[lv.key] && rec.levels[lv.key][fund] ? rec.levels[lv.key][fund] : {};
         var cols = practical ? ['students', 'batches', 'batchStrength'] : ['students'];
         cols.forEach(function (field) {
@@ -2089,6 +2138,7 @@
     table.appendChild(tbody);
 
     buildTotalsCards(document.getElementById('strengthSummaryTotals'), {
+      fundingType: rec.fundingType || (summaryFunds.length === 1 ? summaryFunds[0] : ''),
       grant: rec.totalStudentsGrant,
       nonGrant: rec.totalStudentsNonGrant,
       total: rec.totalStudents,
@@ -2114,8 +2164,7 @@
   }
 
   function setStrengthError(id, msg) {
-    var el = document.getElementById(id === 'str-staffAvailable' ? 'staffAvailableInput'
-      : id === 'str-additionalStaff' ? 'additionalStaffInput' : id);
+    var el = document.getElementById(strengthFieldElId(id));
     var err = document.getElementById('err-' + id);
     if (err) err.textContent = msg;
     if (el) {
@@ -2125,8 +2174,7 @@
   }
 
   function clearStrengthError(id) {
-    var el = document.getElementById(id === 'str-staffAvailable' ? 'staffAvailableInput'
-      : id === 'str-additionalStaff' ? 'additionalStaffInput' : id);
+    var el = document.getElementById(strengthFieldElId(id));
     var err = document.getElementById('err-' + id);
     if (err) err.textContent = '';
     if (el) {
@@ -2154,13 +2202,15 @@
 
     var values = readStrengthEditorValues();
     var errors = {};
+    if (!values.fundingType) errors['str-fundingType'] = t('errFundingType');
     Object.keys(values.cells).forEach(function (id) {
+      if (id.indexOf('-' + values.fundingType + '-') === -1) return;
       if (!values.hasPracticals && !/-students$/.test(id)) return;
       if (toCount(values.cells[id]) === null) errors[id] = t('errWholeNumber');
     });
     (APP_STATE.strengthLevels || []).forEach(function (lv) {
       if (!values.hasPracticals) return;
-      STRENGTH_FUNDS.forEach(function (fund) {
+      activeFunds(values.fundingType).forEach(function (fund) {
         var b = toCount(values.cells[strengthInputId(lv.key, fund, 'batches')]);
         var s = toCount(values.cells[strengthInputId(lv.key, fund, 'batchStrength')]);
         if (b > 0 && s === 0) errors[strengthInputId(lv.key, fund, 'batchStrength')] = t('errBatchStrength');
@@ -2188,7 +2238,7 @@
     var levels = {};
     (APP_STATE.strengthLevels || []).forEach(function (lv) {
       levels[lv.key] = {};
-      STRENGTH_FUNDS.forEach(function (fund) {
+      activeFunds(values.fundingType).forEach(function (fund) {
         levels[lv.key][fund] = {
           students: toCount(values.cells[strengthInputId(lv.key, fund, 'students')]) || 0,
           batches: values.hasPracticals ? toCount(values.cells[strengthInputId(lv.key, fund, 'batches')]) || 0 : 0,
@@ -2226,6 +2276,7 @@
       .saveDepartmentStrength({
         hodName: hodName,
         department: dept,
+        fundingType: values.fundingType,
         hasPracticals: values.hasPracticals,
         levels: levels,
         staffAvailable: values.staffAvailable,
