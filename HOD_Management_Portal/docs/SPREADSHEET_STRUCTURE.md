@@ -91,14 +91,18 @@ Stores one row per `(Submission_ID, Activity_ID)` (including `In_Time` and `Out_
 ---
 
 ## 7. `Department_Strength` (Append-Only Audit Log)
-Stores all finalized consolidated student-strength entries (`FY`, `SY`, `TY`, `PG Part I`, `PG Part II` Grant & Non-Grant), optional practical batches, consolidated Non-Teaching Staff (`Staff_Available`, `Additional_Staff_Required`, `Total_Staff_Planned`), server-computed Student–Staff ratios (`Staff_Student_Ratio`, `Ratio_After_Additional_Staff`), partial/autosave drafts (`Status = DRAFT`, `Work_Draft_JSON`), `Academic_Year`, and `Department_Code`. Preserves historical rows (including legacy single-category Grant / Non-Grant rows) without overwriting.
+Stores all finalized consolidated student-strength entries (**Junior College:** `XI`, `XII` + **Senior College:** `FY`, `SY`, `TY`, `PG Part I`, `PG Part II` Grant & Non-Grant), optional practical batches, consolidated Non-Teaching Staff (`Staff_Available`, `Additional_Staff_Required`, `Total_Staff_Planned`), server-computed dual Student–Staff ratios (`Senior_Only_Ratio`, `Senior_Only_Ratio_After` for `FY..PG II`, and `Staff_Student_Ratio`, `Ratio_After_Additional_Staff` for `XI..PG II`), permanent lock flags (`Is_Locked`, `Locked_Timestamp`, `Locked_By_Hod`), partial/autosave drafts (`Status = DRAFT`, `Work_Draft_JSON`), `Academic_Year`, and `Department_Code`. Preserves historical rows (including legacy single-category Grant / Non-Grant rows) without overwriting.
 
 ## 8. `Department_Master_Summary` (Executive View)
-Automatically maintained one-row-per-department administrative summary rebuilt cleanly from `HOD_Department_Map`, consolidated `Department_Strength` (merging legacy Grant + Non-Grant records where needed), and `Work_Submissions`:
-- `Dept_Code`, `Department`, `HOD_Name`, `Academic_Year`, `Submission_Status`, `Last_Updated`
-- `FY_Grant`, `FY_NonGrant`, `FY_Total` through `PG_Part_II_Grant`, `PG_Part_II_NonGrant`, `PG_Part_II_Total`
+Automatically maintained one-row-per-department administrative summary rebuilt cleanly from `HOD_Department_Map`, consolidated `Department_Strength` (merging legacy Grant + Non-Grant records where needed), and `Work_Submissions` (44 columns):
+- `Dept_Code`, `Department`, `HOD_Name`, `Academic_Year`, `Submission_Status`, `Lock_Status`, `Last_Updated`
+- `XI_Grant`, `XI_NonGrant`, `XI_Total`, `XII_Grant`, `XII_NonGrant`, `XII_Total`, `Junior_Total`
+- `FY_Grant`, `FY_NonGrant`, `FY_Total` through `PG_Part_II_Grant`, `PG_Part_II_NonGrant`, `PG_Part_II_Total`, `Senior_Total`
 - `Total_Grant_Students`, `Total_NonGrant_Students`, `Department_Grand_Total`
 - `Has_Practicals`, `Total_Practical_Batches`
 - `Staff_Available`, `Additional_Staff_Required`, `Total_Consolidated_Staff`
-- `Student_Staff_Ratio`, `Ratio_With_Additional_Staff`
+- `Senior_Only_Ratio`, `Senior_Only_Ratio_After`, `Junior_Plus_Senior_Ratio`, `Junior_Plus_Senior_Ratio_After`
 - `Work_Submissions_Count`, `Total_Assigned_Hours`
+
+## 9. `HOD_Credentials` (Per-HOD Authentication Directory)
+Maintains unique per-HOD sign-in credentials (`Credential_ID`, `HOD_Name`, `HOD_Role`, `Departments`, `Access_PIN`, `Authorized_Email`, `Last_Login_At`, `Is_Active`) so each HOD can access only their own departmental data after proper login. Admins can edit PINs or add Google `Authorized_Email` addresses directly in this sheet.

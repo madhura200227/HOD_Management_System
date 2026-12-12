@@ -73,8 +73,8 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    min-width: 260px;
-    flex: 1;
+    min-width: 0;
+    flex: 1 1 280px;
   }
 
   .inst-crest {
@@ -958,15 +958,17 @@
     scroll-margin-top: 12px;
   }
 
-  /* Let long institution names wrap instead of overflowing very narrow screens */
+  /* Wrap long institution names cleanly at word boundaries (never split mid-word letter by letter) */
   .inst-brand,
   .inst-titles {
     min-width: 0;
+    flex: 1 1 auto;
   }
 
   .inst-titles p,
   .inst-titles h1 {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .alert-content .btn-sm {
@@ -983,8 +985,36 @@
     touch-action: manipulation;
   }
 
-  /* Prevent iOS zoom on focus: inputs must be at least 16px on phones */
+  /* Mobile header stacking & iOS zoom prevention */
   @media (max-width: 768px) {
+    .inst-header-inner {
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 14px 16px;
+      gap: 12px;
+    }
+
+    .inst-brand {
+      width: 100%;
+      flex: none;
+      min-width: 0;
+    }
+
+    .inst-crest {
+      width: 44px;
+      height: 44px;
+      font-size: 1.05rem;
+    }
+
+    .inst-college {
+      font-size: 1.05rem;
+    }
+
+    .header-controls {
+      width: 100%;
+      justify-content: flex-start;
+    }
+
     select,
     input[type="text"],
     input[type="number"],

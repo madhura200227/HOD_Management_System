@@ -67,6 +67,76 @@
         <button type="button" class="alert-close" onclick="hideAlert()" aria-label="Close alert">&times;</button>
       </div>
 
+      <!-- Strict HOD Login Gate (Required before viewing previous departmental data) -->
+      <section id="hodLoginCard" class="card hod-login-card hidden" aria-live="polite">
+        <div class="card-header">
+          <div class="step-heading">
+            <span class="step-pill">&#128274;</span>
+            <div>
+              <h2 data-i18n="loginTitle">HOD / Section Authority Sign In</h2>
+              <p class="card-desc" data-i18n="loginDesc">
+                Sign in with your HOD name and Access PIN to view your previous departmental submissions and continue work entry.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="card-body">
+          <form id="hodLoginForm" novalidate onsubmit="handleHodLoginSubmit(event)">
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="loginHodSelect">
+                  <span data-i18n="hodLabel">HOD / Authority Name</span>
+                  <span class="req">*</span>
+                </label>
+                <select id="loginHodSelect" required>
+                  <option value="">-- Select HOD / Authority --</option>
+                </select>
+                <small class="field-error" id="err-loginHod"></small>
+              </div>
+              <div class="form-field">
+                <label for="loginPinInput">
+                  <span data-i18n="loginPinLabel">HOD Access PIN</span>
+                  <span class="req">*</span>
+                </label>
+                <input type="password" id="loginPinInput" inputmode="numeric" maxlength="12" autocomplete="current-password"
+                  placeholder="Enter 4-digit HOD PIN" required />
+                <label class="filter-inline" style="margin-top:6px;">
+                  <input type="checkbox" id="togglePinVisibility" onchange="toggleLoginPinVisibility()" />
+                  <span data-i18n="showPinLabel">Show PIN</span>
+                </label>
+                <small class="field-error" id="err-loginPin"></small>
+              </div>
+            </div>
+            <div class="hod-login-hint" data-i18n="loginHint">
+              Your HOD Access PIN is maintained in the College Google Sheet (<strong>HOD_Credentials</strong> tab). Each HOD sees only their own departmental data after proper sign-in.
+            </div>
+            <div class="form-actions">
+              <button type="submit" id="hodLoginBtn" class="btn-primary btn-lg">
+                <span id="loginBtnSpinner" class="spinner hidden" aria-hidden="true"></span>
+                <span id="loginBtnText" data-i18n="loginBtn">Sign In &amp; Open Department Portal</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Authenticated HOD Session Workspace (Hidden until verified HOD login) -->
+      <div id="hodWorkspace" class="hidden">
+        <div id="hodSessionBar" class="hod-session-bar">
+          <div class="hod-session-info">
+            <span>&#10004; <strong id="sessionHodName"></strong></span>
+            <span id="sessionDeptsBadge" class="inline-pill"></span>
+          </div>
+          <button type="button" class="btn-secondary btn-sm" onclick="logoutHod()" data-i18n="logoutBtn">
+            Sign Out / Switch HOD
+          </button>
+        </div>
+
+        <div id="deptLockBanner" class="dept-lock-banner hidden" role="status">
+          <strong data-i18n="deptLockedBannerTitle">Final Submission Completed &amp; Locked</strong>
+          <p id="deptLockBannerText" style="margin:4px 0 0;"></p>
+        </div>
+
       <!-- Success Receipt & PDF Report Panel -->
       <section id="receiptSection" class="card receipt-card hidden" aria-live="polite">
         <div class="card-header receipt-header">
@@ -145,8 +215,9 @@
                 <option value="ALL">All Statuses</option>
                 <option value="NOT_STARTED">Not Started</option>
                 <option value="DRAFT">Draft / Partially Filled</option>
-                <option value="SUBMITTED">Submitted</option>
-                <option value="UPDATED">Updated</option>
+                <option value="SUBMITTED">Submitted (Editable)</option>
+                <option value="UPDATED">Updated (Editable)</option>
+                <option value="FINAL_SUBMITTED">Final Submitted &amp; Locked</option>
               </select>
             </div>
           </div>
@@ -269,9 +340,22 @@
                 <table class="data-table strength-summary-table" id="strengthSummaryTable"></table>
               </div>
               <div id="strengthSummaryTotals" class="strength-totals"></div>
-              <div class="form-actions">
-                <button type="button" class="btn-secondary" onclick="openStrengthEditor()" data-i18n="strengthEditBtn">
+              <div class="form-actions" id="strengthSummaryActions">
+                <button type="button" id="strengthEditBtn" class="btn-secondary" onclick="openStrengthEditor()" data-i18n="strengthEditBtn">
                   Edit / Update Figures...
+                </button>
+              </div>
+              <div id="finalLockPanel" class="final-lock-box">
+                <div>
+                  <strong id="finalLockHeading" data-i18n="finalLockTitle">Final Department Completion &amp; Lock</strong>
+                  <p id="finalLockNote" class="field-hint" style="margin:4px 0 0;"></p>
+                  <label id="finalLockCheckWrap" class="filter-inline" style="margin-top:8px;">
+                    <input type="checkbox" id="finalLockConfirmCheck" onchange="updateFinalLockUiState()" />
+                    <span data-i18n="finalLockConfirmText">I confirm all student strength, batch counts, staffing, and employee work entries are complete. Lock permanently (no further editing).</span>
+                  </label>
+                </div>
+                <button type="button" id="finalLockBtn" class="btn-lock-final" onclick="finalizeDepartmentLock()" data-i18n="finalLockBtn">
+                  Final Submit &amp; Lock Department
                 </button>
               </div>
             </div>
@@ -615,6 +699,7 @@
             </button>
           </div>
         </div>
+        <div id="deptPdfGateHint" class="field-hint" style="padding:8px 18px 0;font-weight:600;color:#92400e;"></div>
         <div class="card-body table-wrap">
           <table class="data-table">
             <thead>
@@ -636,6 +721,7 @@
           </table>
         </div>
       </section>
+      </div> <!-- /#hodWorkspace -->
     </main>
 
     <footer class="app-footer">

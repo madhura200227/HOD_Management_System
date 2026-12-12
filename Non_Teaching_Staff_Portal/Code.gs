@@ -699,8 +699,8 @@ function buildStaffReportHtml_(sub) {
       '<tr>' +
       '<td style="text-align:center;">' + (i + 1) + '</td>' +
       '<td>' + escapeHtml_(sectionLabel) + '</td>' +
-      '<td><strong>' + escapeHtml_(item.activityEn) + '</strong><br/>' +
-      '<span style="color:#4b5563;font-size:8.8px;">' + escapeHtml_(item.activityMr) + '</span></td>' +
+      '<td><strong>' + escapeHtml_(item.activityEn) + '</strong>' +
+      '<span class="mr-line">' + escapeHtml_(item.activityMr) + '</span></td>' +
       '<td style="text-align:right;font-weight:bold;white-space:nowrap;">' + Number(item.hours || 0).toFixed(2) + '</td>' +
       '</tr>';
   }
@@ -741,7 +741,11 @@ function buildStaffReportHtml_(sub) {
     '</div>';
 
   return (
-    '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
+    '<!DOCTYPE html><html><head><meta charset="UTF-8">' +
+    '<link rel="preconnect" href="https://fonts.googleapis.com"/>' +
+    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>' +
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap"/>' +
+    '<style>' +
     getReportPdfCss_() +
     '</style></head><body>' +
     body +
@@ -1050,23 +1054,24 @@ function getSafeActiveUserEmail_() {
 function getReportPdfCss_() {
   return (
     '@page{size:A4 portrait;margin:9mm 11mm;}' +
-    'body{font-family:Arial,Helvetica,sans-serif;color:#1f2937;font-size:9.8px;line-height:1.26;margin:0;padding:0;}' +
+    'body{font-family:"Noto Sans Devanagari","Lohit Devanagari","Nirmala UI","Mangal","FreeSans",Arial,Helvetica,sans-serif;color:#1f2937;font-size:9.5px;line-height:1.34;margin:0;padding:0;-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;}' +
+    '.mr-line{display:block;margin-top:2px;font-family:"Noto Sans Devanagari","Lohit Devanagari","Nirmala UI","Mangal","FreeSans",Arial,Helvetica,sans-serif;font-weight:400;font-size:9.3px;line-height:1.48;letter-spacing:0;color:#374151;}' +
     '.page-break{page-break-before:always;break-before:page;}' +
     '.single-page{page-break-inside:avoid;break-inside:avoid;}' +
     '.hdr{border-bottom:2.5px solid #7A1C24;padding-bottom:5px;margin-bottom:8px;}' +
-    '.hdr h1{margin:1px 0;font-size:13.5px;color:#581118;}' +
-    '.hdr p{margin:1px 0;font-size:9.5px;color:#4b5563;}' +
+    '.hdr h1{margin:1px 0;font-size:13.2px;color:#581118;}' +
+    '.hdr p{margin:1px 0;font-size:9.3px;color:#4b5563;}' +
     '.meta{width:100%;border-collapse:collapse;margin-bottom:8px;}' +
-    '.meta td{border:1px solid #d1d5db;padding:3.5px 6px;vertical-align:top;font-size:9.4px;}' +
+    '.meta td{border:1px solid #d1d5db;padding:3.5px 6px;vertical-align:top;font-size:9.2px;line-height:1.34;}' +
     '.meta td.lbl{background:#f9ebec;font-weight:bold;width:21%;color:#581118;}' +
     '.tbl{width:100%;border-collapse:collapse;margin-bottom:8px;}' +
     '.tbl tr{page-break-inside:avoid;break-inside:avoid;}' +
-    '.tbl th{background:#7A1C24;color:#fff;padding:4.5px 6px;text-align:left;border:1px solid #7A1C24;font-size:9.4px;}' +
-    '.tbl td{border:1px solid #d1d5db;padding:3.5px 6px;vertical-align:top;font-size:9.2px;line-height:1.24;}' +
+    '.tbl th{background:#7A1C24;color:#fff;padding:4.5px 6px;text-align:left;border:1px solid #7A1C24;font-size:9.2px;line-height:1.3;}' +
+    '.tbl td{border:1px solid #d1d5db;padding:3.5px 6px;vertical-align:top;font-size:9.1px;line-height:1.34;}' +
     '.tbl tfoot td{background:#f9ebec;font-weight:bold;color:#581118;}' +
-    '.totals{background:#f8fafc;border:1.5px solid #7A1C24;padding:6px 9px;margin-bottom:8px;font-size:9.6px;}' +
+    '.totals{background:#f8fafc;border:1.5px solid #7A1C24;padding:6px 9px;margin-bottom:8px;font-size:9.4px;line-height:1.38;}' +
     '.sigs{width:100%;margin-top:8px;border-collapse:collapse;page-break-inside:avoid;break-inside:avoid;}' +
-    '.sigs td{width:50%;padding-top:18px;text-align:center;font-size:9.5px;}' +
+    '.sigs td{width:50%;padding-top:18px;text-align:center;font-size:9.3px;}' +
     '.sig-line{border-top:1px solid #374151;width:72%;margin:0 auto 3px;}'
   );
 }

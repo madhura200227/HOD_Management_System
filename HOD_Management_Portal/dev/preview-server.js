@@ -80,12 +80,16 @@ function renderIndex() {
 
 const ALLOWED_RPC = [
   'getInitialAppData',
+  'authenticateHodLogin',
+  'logoutHodSession',
+  'getEmployeesByDepartment',
   'getRecentSubmissions',
   'getDepartmentTrackingData',
   'getDepartmentPrintData',
   'saveDepartmentStrength',
   'saveDepartmentDraft',
   'submitWorkDistribution',
+  'finalizeDepartmentSubmission',
   'exportSubmissionPdf',
   'exportHodDepartmentPdf',
   'exportSubmissionExcel',

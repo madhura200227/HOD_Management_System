@@ -10,31 +10,35 @@
  *  - Work_Submissions (append-only master log)
  *  - Submission_Activity_Details (append-only per-activity hours log)
  *  - Department_Strength (append-only; student strength, drafts & consolidated staffing per department)
- *  - Department_Master_Summary (executive 1-row-per-department sheet with class totals & ratios)
+ *  - HOD_Credentials (per-HOD access PIN & authorized email for strict login isolation)
+ *  - Department_Master_Summary (executive 1-row-per-department sheet with class totals, batches & ratios)
  */
 
 /**
  * Primary class levels shown in the consolidated HOD student strength table and Final PDF.
+ * Includes Junior College (XI, XII) and Senior College (FY, SY, TY, PG Part I, PG Part II).
  */
 var CONSOLIDATED_STRENGTH_LEVELS = [
-  { key: 'FY', group: 'UG', labelEn: 'FY', labelMr: 'प्रथम वर्ष (FY)' },
-  { key: 'SY', group: 'UG', labelEn: 'SY', labelMr: 'द्वितीय वर्ष (SY)' },
-  { key: 'TY', group: 'UG', labelEn: 'TY', labelMr: 'तृतीय वर्ष (TY)' },
-  { key: 'PG1', group: 'PG', labelEn: 'PG Part I', labelMr: 'पदव्युत्तर भाग १ (PG Part I)' },
-  { key: 'PG2', group: 'PG', labelEn: 'PG Part II', labelMr: 'पदव्युत्तर भाग २ (PG Part II)' }
+  { key: 'XI', group: 'JR', tier: 'JUNIOR', labelEn: 'XI (11th Std)', labelMr: 'इयत्ता ११ वी (XI)' },
+  { key: 'XII', group: 'JR', tier: 'JUNIOR', labelEn: 'XII (12th Std)', labelMr: 'इयत्ता १२ वी (XII)' },
+  { key: 'FY', group: 'UG', tier: 'SENIOR', labelEn: 'FY', labelMr: 'प्रथम वर्ष (FY)' },
+  { key: 'SY', group: 'UG', tier: 'SENIOR', labelEn: 'SY', labelMr: 'द्वितीय वर्ष (SY)' },
+  { key: 'TY', group: 'UG', tier: 'SENIOR', labelEn: 'TY', labelMr: 'तृतीय वर्ष (TY)' },
+  { key: 'PG1', group: 'PG', tier: 'SENIOR', labelEn: 'PG Part I', labelMr: 'पदव्युत्तर भाग १ (PG Part I)' },
+  { key: 'PG2', group: 'PG', tier: 'SENIOR', labelEn: 'PG Part II', labelMr: 'पदव्युत्तर भाग २ (PG Part II)' }
 ];
 
 /**
  * Full column level list stored in Department_Strength (preserves legacy XI/XII columns cleanly).
  */
 var STRENGTH_LEVELS = [
-  { key: 'XI', group: 'JR', labelEn: 'XI (11th Std)', labelMr: 'इयत्ता ११ वी' },
-  { key: 'XII', group: 'JR', labelEn: 'XII (12th Std)', labelMr: 'इयत्ता १२ वी' },
-  { key: 'FY', group: 'UG', labelEn: 'FY', labelMr: 'प्रथम वर्ष (FY)' },
-  { key: 'SY', group: 'UG', labelEn: 'SY', labelMr: 'द्वितीय वर्ष (SY)' },
-  { key: 'TY', group: 'UG', labelEn: 'TY', labelMr: 'तृतीय वर्ष (TY)' },
-  { key: 'PG1', group: 'PG', labelEn: 'PG Part I', labelMr: 'पदव्युत्तर भाग १ (PG Part I)' },
-  { key: 'PG2', group: 'PG', labelEn: 'PG Part II', labelMr: 'पदव्युत्तर भाग २ (PG Part II)' }
+  { key: 'XI', group: 'JR', tier: 'JUNIOR', labelEn: 'XI (11th Std)', labelMr: 'इयत्ता ११ वी (XI)' },
+  { key: 'XII', group: 'JR', tier: 'JUNIOR', labelEn: 'XII (12th Std)', labelMr: 'इयत्ता १२ वी (XII)' },
+  { key: 'FY', group: 'UG', tier: 'SENIOR', labelEn: 'FY', labelMr: 'प्रथम वर्ष (FY)' },
+  { key: 'SY', group: 'UG', tier: 'SENIOR', labelEn: 'SY', labelMr: 'द्वितीय वर्ष (SY)' },
+  { key: 'TY', group: 'UG', tier: 'SENIOR', labelEn: 'TY', labelMr: 'तृतीय वर्ष (TY)' },
+  { key: 'PG1', group: 'PG', tier: 'SENIOR', labelEn: 'PG Part I', labelMr: 'पदव्युत्तर भाग १ (PG Part I)' },
+  { key: 'PG2', group: 'PG', tier: 'SENIOR', labelEn: 'PG Part II', labelMr: 'पदव्युत्तर भाग २ (PG Part II)' }
 ];
 var STRENGTH_FUNDING = [
   { key: 'GRANT', colPart: 'Grant' },
@@ -50,7 +54,20 @@ var DEPT_STRENGTH_EXTRA_HEADERS = [
   'PG2_Total',
   'Total_Staff_Planned',
   'Record_Type',
-  'Work_Draft_JSON'
+  'Work_Draft_JSON',
+  'XI_Total',
+  'XII_Total',
+  'Junior_Students_Grant',
+  'Junior_Students_NonGrant',
+  'Junior_Students_Total',
+  'Senior_Students_Grant',
+  'Senior_Students_NonGrant',
+  'Senior_Students_Total',
+  'Senior_Only_Ratio',
+  'Senior_Only_Ratio_After',
+  'Is_Locked',
+  'Locked_Timestamp',
+  'Locked_By_Hod'
 ];
 
 /**
@@ -90,6 +107,7 @@ var SHEET_NAMES = {
   SUBMISSION_DETAILS: 'Submission_Activity_Details',
   DEPT_STRENGTH: 'Department_Strength',
   DEPT_SUMMARY: 'Department_Master_Summary',
+  HOD_CREDENTIALS: 'HOD_Credentials',
   DEFAULT_SOURCE_RESPONSES: 'Form responses 1'
 };
 
@@ -102,8 +120,23 @@ function onOpen() {
     .addItem('Initialize / Verify All Sheets', 'setupSpreadsheet')
     .addItem('Sync Employees from Form Responses', 'syncEmployeesMenuAction')
     .addItem('Reset HOD Map to Latest PDF List', 'syncHodMapMenuAction')
+    .addItem('Sync HOD Login Credentials', 'syncHodCredentialsMenuAction')
     .addItem('Refresh Web App Cache', 'invalidateAppCacheMenuAction')
     .addToUi();
+}
+
+/**
+ * Menu wrapper for ensuring every active HOD has a login PIN row in HOD_Credentials.
+ */
+function syncHodCredentialsMenuAction() {
+  var ss = getWorkbook_();
+  var sheet = ensureHodCredentialsSheet_(ss);
+  invalidateAppCache();
+  SpreadsheetApp.getActiveSpreadsheet().toast(
+    'Verified HOD_Credentials (' + (sheet.getLastRow() - 1) + ' HOD accounts).',
+    'HOD Credentials Synced',
+    5
+  );
 }
 
 /**
@@ -160,6 +193,7 @@ function setupSpreadsheet() {
   ensureSubmissionDetailsSheet_(ss);
   ensureDepartmentStrengthSheet_(ss);
   ensureDepartmentSummarySheet_(ss);
+  ensureHodCredentialsSheet_(ss);
 
   if (empSheet.getLastRow() <= 1) {
     syncEmployeesFromFormResponses_(ss);
@@ -188,7 +222,8 @@ function ensureWorkbookReady_(ss) {
     SHEET_NAMES.SUBMISSIONS,
     SHEET_NAMES.SUBMISSION_DETAILS,
     SHEET_NAMES.DEPT_STRENGTH,
-    SHEET_NAMES.DEPT_SUMMARY
+    SHEET_NAMES.DEPT_SUMMARY,
+    SHEET_NAMES.HOD_CREDENTIALS
   ];
   var missing = required.some(function(name) {
     return !ss.getSheetByName(name);
@@ -302,14 +337,10 @@ function ensureHodMapSheet_(ss, forceReset) {
       seedById[seedRows[s][0]] = seedRows[s];
     }
     var removedIds = {
-      'HOD-005': true,
-      'HOD-007': true,
       'HOD-008': true,
       'HOD-009': true,
       'HOD-010': true,
-      'HOD-011': true,
-      'HOD-038': true,
-      'HOD-039': true
+      'HOD-011': true
     };
     var existing = sheet.getDataRange().getValues();
     var seenIds = {};
@@ -488,7 +519,15 @@ function ensureDepartmentSummarySheet_(ss) {
     'HOD_Name',
     'Academic_Year',
     'Submission_Status',
+    'Lock_Status',
     'Last_Updated',
+    'XI_Grant',
+    'XI_NonGrant',
+    'XI_Total',
+    'XII_Grant',
+    'XII_NonGrant',
+    'XII_Total',
+    'Junior_Total',
     'FY_Grant',
     'FY_NonGrant',
     'FY_Total',
@@ -504,6 +543,7 @@ function ensureDepartmentSummarySheet_(ss) {
     'PG_Part_II_Grant',
     'PG_Part_II_NonGrant',
     'PG_Part_II_Total',
+    'Senior_Total',
     'Total_Grant_Students',
     'Total_NonGrant_Students',
     'Department_Grand_Total',
@@ -512,12 +552,101 @@ function ensureDepartmentSummarySheet_(ss) {
     'Staff_Available',
     'Additional_Staff_Required',
     'Total_Consolidated_Staff',
-    'Student_Staff_Ratio',
-    'Ratio_With_Additional_Staff',
+    'Senior_Only_Ratio',
+    'Senior_Only_Ratio_After',
+    'Junior_Plus_Senior_Ratio',
+    'Junior_Plus_Senior_Ratio_After',
     'Work_Submissions_Count',
     'Total_Assigned_Hours'
   ];
-  return getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.DEPT_SUMMARY, headers, '#5B161C');
+  var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.DEPT_SUMMARY, headers, '#5B161C');
+  var existingHeader = sheet.getLastColumn() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
+  var hasLockStatus = existingHeader.some(function(h) { return normalizeSpaces_(h) === 'Lock_Status'; });
+  if (!hasLockStatus) {
+    sheet.clearContents();
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.getRange(1, 1, 1, headers.length)
+      .setFontWeight('bold')
+      .setBackground('#5B161C')
+      .setFontColor('#FFFFFF')
+      .setWrap(true)
+      .setVerticalAlignment('middle');
+    sheet.setFrozenRows(1);
+    sheet.setRowHeight(1, 32);
+  }
+  return sheet;
+}
+
+/**
+ * Ensures HOD_Credentials exists and seeds unique per-HOD Access PINs without overwriting existing entries.
+ * Admins can inspect or edit Access_PIN and Authorized_Email directly in Google Sheets.
+ * @private
+ */
+function ensureHodCredentialsSheet_(ss) {
+  var headers = [
+    'Credential_ID',
+    'HOD_Name',
+    'HOD_Role',
+    'Departments',
+    'Access_PIN',
+    'Authorized_Email',
+    'Last_Login_At',
+    'Is_Active'
+  ];
+  var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.HOD_CREDENTIALS, headers, '#1E3A5F');
+  var hodSheet = ss.getSheetByName(SHEET_NAMES.HOD_MAP);
+  var hodRows = hodSheet && hodSheet.getLastRow() > 1 ? hodSheet.getDataRange().getValues().slice(1) : getHodSeedData_();
+
+  // Build unique active HOD directory
+  var hodGroups = {};
+  var hodOrder = [];
+  for (var i = 0; i < hodRows.length; i++) {
+    var r = hodRows[i];
+    if (String(r[8] || 'TRUE').trim().toUpperCase() === 'FALSE') continue;
+    var name = normalizeSpaces_(r[2]);
+    var role = normalizeSpaces_(r[3]);
+    var dept = normalizeSpaces_(r[4]);
+    if (!name) continue;
+    if (!hodGroups[name]) {
+      hodGroups[name] = { name: name, role: role, depts: [] };
+      hodOrder.push(name);
+    }
+    if (dept && hodGroups[name].depts.indexOf(dept) === -1) {
+      hodGroups[name].depts.push(dept);
+    }
+  }
+  hodOrder.sort(function(a, b) { return a.localeCompare(b); });
+
+  var existingVals = sheet.getLastRow() > 1 ? sheet.getDataRange().getValues() : [];
+  var existingByHod = {};
+  for (var e = 1; e < existingVals.length; e++) {
+    var hName = normalizeSpaces_(existingVals[e][1]);
+    if (hName) existingByHod[hName] = true;
+  }
+
+  var toAppend = [];
+  for (var h = 0; h < hodOrder.length; h++) {
+    var hodName = hodOrder[h];
+    if (existingByHod[hodName]) continue;
+    var info = hodGroups[hodName];
+    var credId = 'HODAUTH-' + String(h + 1).padStart(3, '0');
+    var defaultPin = String(4101 + h);
+    toAppend.push([
+      credId,
+      info.name,
+      info.role,
+      info.depts.join(', '),
+      "'" + defaultPin,
+      '',
+      '',
+      'TRUE'
+    ]);
+  }
+  if (toAppend.length > 0) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, headers.length).setValues(toAppend);
+    sheet.autoResizeColumns(1, headers.length);
+  }
+  return sheet;
 }
 
 /**
@@ -815,7 +944,9 @@ function getHodSeedData_() {
     ['HOD-002', '1', 'Dr. Ramdas Kolekar', 'Vice Principal, Arts Faculty & HOD', 'Political Science', 'राज्यशास्त्र', 'Political Science,Pol. Sci', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-003', '1', 'Dr. Ramdas Kolekar', 'Vice Principal, Arts Faculty & HOD', 'History', 'इतिहास', 'History', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-004', '1', 'Dr. Ramdas Kolekar', 'Vice Principal, Arts Faculty & HOD', 'German', 'जर्मन', 'German', 'Vice Principal & HOD', 'TRUE'],
+    ['HOD-005', '1', 'Dr. Ramdas Kolekar', 'Vice Principal, Arts Faculty & HOD', 'Vice Principal Arts office', 'उपप्राचार्य कार्यालय (कला)', 'Vice Principal Arts office', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-006', '2', 'Prof. Dr. Pravin Mhaske', 'Vice Principal, Science Faculty & HOD', 'Electronics', 'इलेक्ट्रॉनिक्स', 'Electronics', 'Vice Principal & HOD', 'TRUE'],
+    ['HOD-007', '2', 'Prof. Dr. Pravin Mhaske', 'Vice Principal, Science Faculty & HOD', 'Vice Principal Science office', 'उपप्राचार्य कार्यालय (विज्ञान)', 'Vice Principal Science office', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-012', '7', 'Prof. Dr. Nitin Pagar', 'C.O.E', 'Examination', 'परीक्षा विभाग', 'Examination', 'Examination', 'TRUE'],
 
     // Department HODs (Updated HOD PDF Pages 1-2, Sr. No 1-23)
@@ -847,8 +978,10 @@ function getHodSeedData_() {
     ['HOD-035', 'SEC-1', 'Section Head - Administration', 'Administrative Authority', 'Administration', 'प्रशासन', 'Administration,Administration Office', 'Administration', 'TRUE'],
     ['HOD-036', 'SEC-2', 'Section Head - Accounts', 'Accounts Authority', 'Accounts', 'लेखा विभाग', 'Accounts', 'Administration', 'TRUE'],
     ['HOD-037', 'SEC-3', 'Section Head - Library', 'Librarian / Library Authority', 'Library', 'ग्रंथालय', 'Library', 'Library', 'TRUE'],
-    ['HOD-040', 'SEC-4', 'Section Head - Vocational', 'Vocational Coordinator', 'Vocational', 'व्यावसायिक अभ्यासक्रम विभाग', 'Vocational', 'Academic Section', 'TRUE'],
-    ['HOD-041', 'SEC-5', 'Section Head - Civil Service', 'Civil Service Coordinator', 'Civil Service', 'नागरी सेवा विभाग', 'Civil Service', 'Academic Section', 'TRUE']
+    ['HOD-038', 'SEC-4', 'Section Head - Principal Office', 'Principal Office Authority', 'Principal Office', 'प्राचार्य कार्यालय', 'Principal Office', 'Administration', 'TRUE'],
+    ['HOD-039', 'SEC-5', 'Section Head - Vice Principal Jr. College', 'Vice Principal (Jr. College)', 'Vice Principal Jr College office', 'उपप्राचार्य कार्यालय (कनिष्ठ महाविद्यालय)', 'Vice Principal Jr College office', 'Vice Principal', 'TRUE'],
+    ['HOD-040', 'SEC-6', 'Section Head - Vocational', 'Vocational Coordinator', 'Vocational', 'व्यावसायिक अभ्यासक्रम विभाग', 'Vocational', 'Academic Section', 'TRUE'],
+    ['HOD-041', 'SEC-7', 'Section Head - Civil Service', 'Civil Service Coordinator', 'Civil Service', 'नागरी सेवा विभाग', 'Civil Service', 'Academic Section', 'TRUE']
   ];
 }
 

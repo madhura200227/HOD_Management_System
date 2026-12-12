@@ -17,6 +17,10 @@
     currentHoursDraft: {},
     lastReceipt: null,
     isSubmitting: false,
+    requiresLogin: true,
+    authenticatedHod: '',
+    hodSessionToken: '',
+    isFinalLocking: false,
     strengthLevels: [],
     departmentStrengths: {},
     departmentDrafts: {},
@@ -230,7 +234,38 @@
       errMaxWeekly: function (maxW) { return 'Weekly / Regular total hours cannot exceed ' + maxW + ' hrs.'; },
       errMaxSessional: function (maxS) { return 'Sessional total hours cannot exceed ' + maxS + ' hrs.'; },
       errUnsupportedSubmit: 'Cannot submit because this designation has no applicable 6-category activity template.',
-      errFixFields: 'Please correct the highlighted fields and try again.'
+      errFixFields: 'Please correct the highlighted fields and try again.',
+      loginTitle: 'HOD / Section Authority Sign In',
+      loginDesc: 'Sign in with your HOD name and Access PIN to view your previous departmental submissions and continue work entry.',
+      loginPinLabel: 'HOD Access PIN',
+      showPinLabel: 'Show PIN',
+      loginHint: 'Your HOD Access PIN is maintained in the College Google Sheet (HOD_Credentials tab). Each HOD sees only their own departmental data after proper sign-in.',
+      loginBtn: 'Sign In & Open Department Portal',
+      loggingInBtn: 'Signing In...',
+      logoutBtn: 'Sign Out / Switch HOD',
+      juniorSubtotalLabel: 'Junior College Subtotal (XI + XII)',
+      seniorSubtotalLabel: 'Senior College Subtotal (FY to PG II)',
+      totJunior: 'Junior College (XI–XII)',
+      totSenior: 'Senior College (FY–PG II)',
+      statusFinalLocked: 'Final Submitted & Locked',
+      actionLockedView: 'Locked (View Only)',
+      finalLockTitle: 'Final Department Completion & Permanent Lock',
+      finalLockConfirmText: 'I confirm all student strength, batch counts, staffing, and employee work entries are complete. Lock permanently (no further editing).',
+      finalLockBtn: 'Final Submit & Lock Department',
+      finalLockingBtn: 'Locking...',
+      deptLockedBannerTitle: 'Final Submission Completed & Locked',
+      deptLockedBannerBody: function (dept, yr, ts) {
+        return dept + ' (' + yr + ') has been permanently finalized & locked' + (ts ? ' on ' + ts : '') + '. No further edits or employee submissions are allowed. Official Final Departmental PDF is unlocked.';
+      },
+      finalLockReadyMsg: function (empCount) {
+        return 'Step 2 strength & staffing saved' + (empCount > 0 ? (' and ' + empCount + ' employee work entry(s) submitted') : ' (0 staff entries needed)') + '. You may edit until ready, then click Final Submit & Lock to unlock Final Departmental PDF.';
+      },
+      finalLockNeedEmpMsg: 'Step 2 is saved. Please submit work distribution for at least one non-teaching employee (Steps 3–5) before Final Submit & Lock.',
+      finalLockLockedMsg: function (ts, hod) {
+        return 'Permanently finalized & locked' + (ts ? ' on ' + ts : '') + (hod ? ' by ' + hod : '') + '. No further editing is possible.';
+      },
+      deptPdfGateWait: 'Final Departmental PDF is disabled until departmental entries are completed and locked via "Final Submit & Lock Department".',
+      deptPdfGateReady: 'Department finalized & locked. Official Final Departmental PDF (with ratios & Page 1 HOD summary) is ready.'
     },
     mr: {
       societyName: 'शिक्षण प्रसारक मंडळीचे',
@@ -351,6 +386,37 @@
       desigLabel: 'पदनाम',
       inTimeLabel: 'कामावर येण्याची वेळ (In Time)',
       outTimeLabel: 'कामावरून जाण्याची वेळ (Out Time)',
+      loginTitle: 'विभागप्रमुख लॉगिन (HOD Sign In)',
+      loginDesc: 'तुमच्या विभागाची मागील माहिती पाहण्यासाठी व कामकाज भरण्यासाठी तुमचे नाव व Access PIN वापरून लॉगिन करा.',
+      loginPinLabel: 'विभागप्रमुख पिन (Access PIN)',
+      showPinLabel: 'पिन दाखवा',
+      loginHint: 'विभागप्रमुख पिन कॉलेजच्या Google Sheet मधील (HOD_Credentials टॅब) मध्ये उपलब्ध आहे. योग्य लॉगिननंतरच प्रत्येक विभागप्रमुखांना त्यांचा स्वतःचा डेटा दिसेल.',
+      loginBtn: 'लॉगिन करा व विभाग पोर्टल उघडा',
+      loggingInBtn: 'लॉगिन होत आहे...',
+      logoutBtn: 'बाहेर पडा / दुसरा विभागप्रमुख निवडा',
+      juniorSubtotalLabel: 'कनिष्ठ महाविद्यालय उप-बेरीज (XI + XII)',
+      seniorSubtotalLabel: 'वरिष्ठ महाविद्यालय उप-बेरीज (FY ते PG II)',
+      totJunior: 'कनिष्ठ महाविद्यालय (XI–XII)',
+      totSenior: 'वरिष्ठ महाविद्यालय (FY–PG II)',
+      statusFinalLocked: 'अंतिम सबमिट व लॉक (Locked)',
+      actionLockedView: 'लॉक केलेले (पहा)',
+      finalLockTitle: 'विभाग माहिती अंतिम पूर्णता व कायमचे लॉक',
+      finalLockConfirmText: 'मी खात्री देतो/देते की विद्यार्थी संख्या, बॅचेस, कर्मचारी संख्या व कामाची सर्व माहिती पूर्ण झाली आहे. कायमचे लॉक करा (पुढे बदल करता येणार नाही).',
+      finalLockBtn: 'अंतिम सबमिट व लॉक करा',
+      finalLockingBtn: 'लॉक होत आहे...',
+      deptLockedBannerTitle: 'अंतिम सबमिट पूर्ण व कायमचे लॉक झाले आहे',
+      deptLockedBannerBody: function (dept, yr, ts) {
+        return dept + ' (' + yr + ') विभागाची नोंद' + (ts ? ' ' + ts + ' रोजी' : '') + ' कायमची अंतिम सबमिट व लॉक झाली आहे. यापुढे बदल करता येणार नाही. आता अंतिम विभाग पीडीएफ उपलब्ध आहे.';
+      },
+      finalLockReadyMsg: function (empCount) {
+        return 'टप्पा २ विद्यार्थी/कर्मचारी संख्या जतन आहे' + (empCount > 0 ? (' आणि ' + empCount + ' कर्मचारी कामाची नोंद सबमिट आहे') : '') + '. तयार झाल्यावर अंतिम विभाग पीडीएफसाठी "अंतिम सबमिट व लॉक करा" दाबा.';
+      },
+      finalLockNeedEmpMsg: 'टप्पा २ जतन झाला आहे. अंतिम लॉक करण्यापूर्वी कृपया किमान एका शिक्षकेतर कर्मचाऱ्याची कामाची नोंद (टप्पा ३–५) सबमिट करा.',
+      finalLockLockedMsg: function () {
+        return 'कायमची अंतिम सबमिट व लॉक झाली आहे. कोणताही पुढील बदल शक्य नाही.';
+      },
+      deptPdfGateWait: 'सर्व माहिती पूर्ण करून "अंतिम सबमिट व लॉक करा" केल्यानंतरच अंतिम विभाग पीडीएफ सुरू होईल.',
+      deptPdfGateReady: 'विभाग अंतिम लॉक झाला आहे. पान १ सारांश व गुणोत्तरासह अंतिम विभाग पीडीएफ डाउनलोड/प्रिंटसाठी तयार आहे.',
       inTimeHint: 'उदा. 10:00 AM',
       outTimeHint: 'उदा. 05:30 PM',
       empSearchPlaceholder: 'नाव, बायोमेट्रिक क्रमांक, पदनाम किंवा विभागाने कर्मचारी शोधा...',
@@ -505,9 +571,157 @@
     safeBind('dashYearFilter', 'change', onDashboardYearChange);
   }
 
+  function getStoredHodSessionToken() {
+    try {
+      return window.sessionStorage.getItem('sp_hod_session_token') || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function setStoredHodSessionToken(token) {
+    APP_STATE.hodSessionToken = token || '';
+    try {
+      if (token) window.sessionStorage.setItem('sp_hod_session_token', token);
+      else window.sessionStorage.removeItem('sp_hod_session_token');
+    } catch (e) { }
+  }
+
+  function toggleLoginPinVisibility() {
+    var pinEl = document.getElementById('loginPinInput');
+    var chk = document.getElementById('togglePinVisibility');
+    if (pinEl && chk) {
+      pinEl.type = chk.checked ? 'text' : 'password';
+    }
+  }
+
+  function populateLoginHodDropdown(preserveValue) {
+    var sel = document.getElementById('loginHodSelect');
+    if (!sel) return;
+    sel.innerHTML = '';
+    sel.appendChild(makeOption('', t('selectHodOpt')));
+    var seen = {};
+    var items = [];
+    APP_STATE.hodMappings.forEach(function (m) {
+      if (seen[m.hodName]) return;
+      seen[m.hodName] = true;
+      var label = m.hodRole ? m.hodName + ' (' + m.hodRole + ')' : m.hodName;
+      items.push({ value: m.hodName, label: label });
+    });
+    items.sort(function (a, b) { return a.label.localeCompare(b.label); });
+    items.forEach(function (item) { sel.appendChild(makeOption(item.value, item.label)); });
+    if (preserveValue) sel.value = preserveValue;
+  }
+
+  function syncAuthUiState() {
+    var loginCard = document.getElementById('hodLoginCard');
+    var workspace = document.getElementById('hodWorkspace');
+    var hodSel = document.getElementById('hodSelect');
+    if (APP_STATE.requiresLogin || !APP_STATE.authenticatedHod) {
+      if (loginCard) loginCard.classList.remove('hidden');
+      if (workspace) workspace.classList.add('hidden');
+      if (hodSel) hodSel.disabled = false;
+      populateLoginHodDropdown(document.getElementById('loginHodSelect') ? document.getElementById('loginHodSelect').value : '');
+      return;
+    }
+
+    if (loginCard) loginCard.classList.add('hidden');
+    if (workspace) workspace.classList.remove('hidden');
+
+    var sHod = document.getElementById('sessionHodName');
+    if (sHod) sHod.textContent = APP_STATE.authenticatedHod;
+    var ownedDepts = [];
+    APP_STATE.hodMappings.forEach(function (m) {
+      if (m.hodName === APP_STATE.authenticatedHod && ownedDepts.indexOf(m.department) === -1) {
+        ownedDepts.push(m.department);
+      }
+    });
+    var sBadge = document.getElementById('sessionDeptsBadge');
+    if (sBadge) sBadge.textContent = ownedDepts.join(', ');
+
+    if (hodSel) {
+      hodSel.value = APP_STATE.authenticatedHod;
+      hodSel.disabled = true;
+      onHodChange();
+    }
+  }
+
+  function handleHodLoginSubmit(event) {
+    event.preventDefault();
+    hideAlert();
+    var hodEl = document.getElementById('loginHodSelect');
+    var pinEl = document.getElementById('loginPinInput');
+    var errHod = document.getElementById('err-loginHod');
+    var errPin = document.getElementById('err-loginPin');
+    if (errHod) errHod.textContent = '';
+    if (errPin) errPin.textContent = '';
+
+    var hodName = hodEl ? hodEl.value : '';
+    var pin = pinEl ? pinEl.value.trim() : '';
+    if (!hodName) {
+      if (errHod) errHod.textContent = t('errRequired');
+      return;
+    }
+
+    var btn = document.getElementById('hodLoginBtn');
+    var sp = document.getElementById('loginBtnSpinner');
+    var txt = document.getElementById('loginBtnText');
+    if (btn) btn.disabled = true;
+    if (sp) sp.classList.remove('hidden');
+    if (txt) txt.textContent = t('loggingInBtn');
+
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (btn) btn.disabled = false;
+        if (sp) sp.classList.add('hidden');
+        if (txt) txt.textContent = t('loginBtn');
+        if (!res || !res.ok) {
+          var msg = (res && (APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn)) || 'Login failed.';
+          showAlert('error', t('errTitle'), msg);
+          if (errPin) errPin.textContent = msg;
+          return;
+        }
+        if (pinEl) pinEl.value = '';
+        APP_STATE.requiresLogin = false;
+        APP_STATE.authenticatedHod = res.authenticatedHod;
+        setStoredHodSessionToken(res.hodSessionToken);
+        APP_STATE.departmentStrengths = res.departmentStrengths || {};
+        APP_STATE.departmentDrafts = res.departmentDrafts || {};
+        APP_STATE.departmentTracking = res.departmentTracking || [];
+        APP_STATE.recentSubmissions = res.recentSubmissions || [];
+        syncAuthUiState();
+        showAlert('success', t('okTitle'), APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn);
+      })
+      .withFailureHandler(function (err) {
+        if (btn) btn.disabled = false;
+        if (sp) sp.classList.add('hidden');
+        if (txt) txt.textContent = t('loginBtn');
+        showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
+      })
+      .authenticateHodLogin({ hodName: hodName, pin: pin });
+  }
+
+  function logoutHod() {
+    var tok = APP_STATE.hodSessionToken;
+    setStoredHodSessionToken('');
+    APP_STATE.requiresLogin = true;
+    APP_STATE.authenticatedHod = '';
+    APP_STATE.departmentStrengths = {};
+    APP_STATE.departmentDrafts = {};
+    APP_STATE.departmentTracking = [];
+    APP_STATE.recentSubmissions = [];
+    APP_STATE.lastReceipt = null;
+    document.getElementById('receiptSection').classList.add('hidden');
+    if (tok && window.google && window.google.script && window.google.script.run) {
+      google.script.run.logoutHodSession(tok);
+    }
+    syncAuthUiState();
+  }
+
   function loadInitialData(isManualRefresh) {
     setLoading(true);
     hideAlert();
+    var existingToken = getStoredHodSessionToken();
 
     if (!(window.google && window.google.script && window.google.script.run)) {
       setLoading(false);
@@ -563,6 +777,10 @@
           APP_STATE.departmentStrengths = d.departmentStrengths || {};
           APP_STATE.departmentDrafts = d.departmentDrafts || {};
           APP_STATE.departmentTracking = d.departmentTracking || [];
+          APP_STATE.requiresLogin = d.requiresLogin !== false && !d.authenticatedHod;
+          APP_STATE.authenticatedHod = d.authenticatedHod || '';
+          if (d.hodSessionToken) setStoredHodSessionToken(d.hodSessionToken);
+          else if (APP_STATE.requiresLogin) setStoredHodSessionToken('');
 
           populateAcademicYearDropdowns();
 
@@ -578,18 +796,13 @@
             }
           }
 
-          populateHodDropdown(isManualRefresh ? document.getElementById('hodSelect').value : '');
-          if (isManualRefresh && document.getElementById('hodSelect').value) {
-            populateDepartmentDropdown(document.getElementById('hodSelect').value,
-              document.getElementById('departmentSelect').value);
-          }
+          populateHodDropdown(APP_STATE.authenticatedHod || (isManualRefresh ? document.getElementById('hodSelect').value : ''));
+          populateLoginHodDropdown();
           populateAllEmployeesDropdown();
-          renderTrackingDashboard();
-          renderRecentSubmissions();
           APP_STATE.strengthEditing = false;
-          renderStrengthSection(false);
+          syncAuthUiState();
           updateHeaderInstitutionFromConfig();
-          if (isManualRefresh) {
+          if (isManualRefresh && !APP_STATE.requiresLogin) {
             showAlert(
               'success',
               APP_STATE.lang === 'mr' ? 'ताजी माहिती लोड झाली' : 'Data Refreshed',
@@ -609,7 +822,7 @@
         setLoading(false);
         showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
       })
-      .getInitialAppData();
+      .getInitialAppData(existingToken);
   }
 
   function updateHeaderInstitutionFromConfig() {
@@ -648,11 +861,12 @@
     updateHeaderInstitutionFromConfig();
 
     // Preserve selections while updating dynamic labels
-    var prevHod = document.getElementById('hodSelect').value;
+    var prevHod = APP_STATE.authenticatedHod || document.getElementById('hodSelect').value;
     var prevDept = document.getElementById('departmentSelect').value;
     var prevEmp = document.getElementById('employeeSelect').value;
 
     populateHodDropdown(prevHod);
+    populateLoginHodDropdown(document.getElementById('loginHodSelect') ? document.getElementById('loginHodSelect').value : '');
     if (prevHod) {
       populateDepartmentDropdown(prevHod, prevDept);
     }
@@ -746,7 +960,9 @@
       document.getElementById('departmentSelect').value = matches[0].department;
       onDepartmentChange();
     }
-    refreshHistory();
+    if (!APP_STATE.requiresLogin && APP_STATE.hodSessionToken) {
+      refreshHistory();
+    }
   }
 
   function populateDepartmentDropdown(hodName, preserveDept) {
@@ -1242,8 +1458,16 @@
       valid = false;
     }
 
-    if (hodName && dept && !getSavedStrength(getSelectedDeptYearKey())) {
+    if (hodName && dept && !getSavedStrength(getSelectedDeptKey())) {
       return { ok: false, summary: t('errStrengthRequired'), scrollTo: 'strengthCard' };
+    }
+    var savedStrengthRec = hodName && dept ? getSavedStrength(getSelectedDeptKey()) : null;
+    if (savedStrengthRec && savedStrengthRec.isLocked) {
+      return {
+        ok: false,
+        summary: t('deptLockedBannerBody')(dept, getSelectedAcademicYear(), savedStrengthRec.lockedTimestamp),
+        scrollTo: 'strengthCard'
+      };
     }
 
     if (!APP_STATE.selectedEmployee) {
@@ -1287,6 +1511,7 @@
       ok: true,
       payload: {
         hodName: hodName,
+        hodSessionToken: APP_STATE.hodSessionToken,
         department: dept,
         academicYear: getSelectedAcademicYear(),
         employeeRecordId: empId,
@@ -1342,6 +1567,7 @@
           APP_STATE.departmentTracking = res.departmentTracking;
           renderTrackingDashboard();
         }
+        updateFinalLockUiState();
         clearLocalDraftStorage(check.payload.department, check.payload.academicYear);
         renderReceipt(res.submission);
         showAlert('success', t('okTitle'), APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn);
@@ -1402,7 +1628,7 @@
         btn.textContent = origText;
         showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
       })
-      .exportSubmissionPdf(APP_STATE.lastReceipt.submissionId);
+      .exportSubmissionPdf(APP_STATE.lastReceipt.submissionId, APP_STATE.hodSessionToken);
   }
 
   function downloadSubmissionExcel() {
@@ -1427,7 +1653,7 @@
         btn.textContent = origText;
         showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
       })
-      .exportSubmissionExcel(APP_STATE.lastReceipt.submissionId);
+      .exportSubmissionExcel(APP_STATE.lastReceipt.submissionId, APP_STATE.hodSessionToken);
   }
 
   function downloadAllCommittedExcel() {
@@ -1459,7 +1685,7 @@
         btn.textContent = origText;
         showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
       })
-      .exportAllCommittedExcel(hodName, dept);
+      .exportAllCommittedExcel(hodName, dept, APP_STATE.hodSessionToken);
   }
 
   function downloadHodDepartmentPdf() {
@@ -1493,7 +1719,7 @@
         if (receiptBtn) receiptBtn.disabled = false;
         showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
       })
-      .exportHodDepartmentPdf(hodName, dept, acadYear);
+      .exportHodDepartmentPdf(hodName, dept, acadYear, APP_STATE.hodSessionToken);
   }
 
   function printHodDepartmentReport() {
@@ -1523,7 +1749,7 @@
         if (printBtn) { printBtn.disabled = false; printBtn.textContent = origText; }
         showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
       })
-      .getDepartmentPrintData(hodName, dept, acadYear);
+      .getDepartmentPrintData(hodName, dept, acadYear, APP_STATE.hodSessionToken);
   }
 
   function renderHodFullPrintDom(hodName, deptFilter, acadYear, deptSummaries, ordered) {
@@ -1548,51 +1774,89 @@
     banner.appendChild(bRight);
     page1.appendChild(banner);
 
-    // Consolidated Student Strength + Non-Teaching Staff + Calculated Ratio (displayed ONLY when printing)
+    // Consolidated Student Strength (XI..PG2), Junior/Senior subtotals, Batches, Non-Teaching Staff & Dual Ratios (displayed ONLY when printing)
+    var totalWeeklyPrint = 0, totalSesPrint = 0, totalGrandPrint = 0;
+    ordered.forEach(function (s) {
+      totalWeeklyPrint += Number(s.regularHoursTotal || 0);
+      totalSesPrint += Number(s.sessionalHoursTotal || 0);
+      totalGrandPrint += Number(s.totalWorkingHours || 0);
+    });
+
     (deptSummaries || []).forEach(function (rec) {
       var blk = document.createElement('div');
       blk.style.marginBottom = '10px';
       var blkTitle = document.createElement('p');
       blkTitle.style.cssText = 'margin:4px 0;font-weight:bold;color:#581118;font-size:11px;';
-      blkTitle.textContent = rec.department + ' (' + (rec.deptCode || '') + ') — Consolidated Student Strength & Staffing';
+      blkTitle.textContent = '1. Department Student Strength & Practical Batches — ' + rec.department + ' (' + (rec.deptCode || '') + ', AY ' + (rec.academicYear || acadYear || '') + ')';
       blk.appendChild(blkTitle);
 
       var stTbl = document.createElement('table');
       stTbl.className = 'data-table';
       stTbl.style.marginBottom = '6px';
       var stHead = document.createElement('thead');
-      stHead.innerHTML = '<tr><th>Class</th><th style="text-align:right;">Grant Students</th><th style="text-align:right;">Non-Grant Students</th><th style="text-align:right;">Total Students</th></tr>';
+      stHead.innerHTML = '<tr><th>Class / Level</th><th style="text-align:right;">Grant Students</th><th style="text-align:right;">Non-Grant Students</th><th style="text-align:right;">Total Students</th><th style="text-align:right;">Practical Batches</th></tr>';
       stTbl.appendChild(stHead);
 
       var stBody = document.createElement('tbody');
-      (APP_STATE.strengthLevels || []).forEach(function (lv) {
-        var ct = rec.classTotals && rec.classTotals[lv.key] ? rec.classTotals[lv.key] : { grant: 0, nonGrant: 0, total: 0 };
+      var levelsList = APP_STATE.strengthLevels || [];
+      levelsList.filter(function (lv) { return lv.tier === 'JUNIOR'; }).forEach(function (lv) {
+        var ct = rec.classTotals && rec.classTotals[lv.key] ? rec.classTotals[lv.key] : { grant: 0, nonGrant: 0, total: 0, batchesGrant: 0, batchesNonGrant: 0, batchesTotal: 0 };
+        var bCell = rec.hasPracticals ? (ct.batchesTotal + ' (' + ct.batchesGrant + 'G/' + ct.batchesNonGrant + 'NG)') : '—';
         var tr = document.createElement('tr');
         tr.innerHTML = '<td><strong>' + escapeClientHtml(lv.labelEn) + '</strong></td>' +
           '<td style="text-align:right;">' + ct.grant + '</td>' +
           '<td style="text-align:right;">' + ct.nonGrant + '</td>' +
-          '<td style="text-align:right;font-weight:bold;">' + ct.total + '</td>';
+          '<td style="text-align:right;font-weight:bold;">' + ct.total + '</td>' +
+          '<td style="text-align:right;">' + bCell + '</td>';
         stBody.appendChild(tr);
       });
+      var jSub = document.createElement('tr');
+      jSub.style.cssText = 'font-weight:bold;background:#f1f5f9;';
+      var jBatches = rec.hasPracticals ? ((Number((rec.classTotals.XI || {}).batchesTotal || 0)) + Number((rec.classTotals.XII || {}).batchesTotal || 0)) : '—';
+      jSub.innerHTML = '<td>Junior College Subtotal (XI + XII)</td><td style="text-align:right;">' + Number(rec.juniorGrant || 0) + '</td><td style="text-align:right;">' + Number(rec.juniorNonGrant || 0) + '</td><td style="text-align:right;">' + Number(rec.juniorTotal || 0) + '</td><td style="text-align:right;">' + jBatches + '</td>';
+      stBody.appendChild(jSub);
+
+      levelsList.filter(function (lv) { return lv.tier !== 'JUNIOR'; }).forEach(function (lv) {
+        var ct = rec.classTotals && rec.classTotals[lv.key] ? rec.classTotals[lv.key] : { grant: 0, nonGrant: 0, total: 0, batchesGrant: 0, batchesNonGrant: 0, batchesTotal: 0 };
+        var bCell = rec.hasPracticals ? (ct.batchesTotal + ' (' + ct.batchesGrant + 'G/' + ct.batchesNonGrant + 'NG)') : '—';
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td><strong>' + escapeClientHtml(lv.labelEn) + '</strong></td>' +
+          '<td style="text-align:right;">' + ct.grant + '</td>' +
+          '<td style="text-align:right;">' + ct.nonGrant + '</td>' +
+          '<td style="text-align:right;font-weight:bold;">' + ct.total + '</td>' +
+          '<td style="text-align:right;">' + bCell + '</td>';
+        stBody.appendChild(tr);
+      });
+      var sSub = document.createElement('tr');
+      sSub.style.cssText = 'font-weight:bold;background:#f1f5f9;';
+      var sBatches = rec.hasPracticals ? (Number(rec.totalPracticalBatches || 0) - Number((rec.classTotals.XI || {}).batchesTotal || 0) - Number((rec.classTotals.XII || {}).batchesTotal || 0)) : '—';
+      sSub.innerHTML = '<td>Senior College Subtotal (FY to PG II)</td><td style="text-align:right;">' + Number(rec.seniorGrant || 0) + '</td><td style="text-align:right;">' + Number(rec.seniorNonGrant || 0) + '</td><td style="text-align:right;">' + Number(rec.seniorTotal || 0) + '</td><td style="text-align:right;">' + sBatches + '</td>';
+      stBody.appendChild(sSub);
+
       var ft = document.createElement('tr');
       ft.style.cssText = 'font-weight:bold;background:#f9ebec;color:#581118;';
-      ft.innerHTML = '<td>Grand Total</td>' +
+      var allB = rec.hasPracticals ? (Number(rec.totalPracticalBatches || 0) + ' (' + Number(rec.totalBatchesGrant || 0) + 'G/' + Number(rec.totalBatchesNonGrant || 0) + 'NG)') : '0 (N/A)';
+      ft.innerHTML = '<td>Grand Total (Junior + Senior)</td>' +
         '<td style="text-align:right;">' + Number(rec.totalStudentsGrant || 0) + '</td>' +
         '<td style="text-align:right;">' + Number(rec.totalStudentsNonGrant || 0) + '</td>' +
-        '<td style="text-align:right;">' + Number(rec.totalStudents || 0) + '</td>';
+        '<td style="text-align:right;">' + Number(rec.totalStudents || 0) + '</td>' +
+        '<td style="text-align:right;">' + allB + '</td>';
       stBody.appendChild(ft);
       stTbl.appendChild(stBody);
       blk.appendChild(stTbl);
 
       var metaDiv = document.createElement('div');
-      metaDiv.style.cssText = 'background:#f8fafc;border:1px solid #d1d5db;padding:6px 8px;font-size:10px;border-radius:4px;';
+      metaDiv.style.cssText = 'background:#f8fafc;border:1px solid #d1d5db;padding:6px 8px;font-size:10px;border-radius:4px;line-height:1.45;';
       metaDiv.innerHTML =
-        '<strong>Consolidated Staff Available:</strong> ' + Number(rec.staffAvailable || 0) +
-        ' &nbsp;|&nbsp; <strong>Additional Staff Required:</strong> ' + Number(rec.additionalStaffRequired || 0) +
-        ' (Planned: ' + Number(rec.totalStaffPlanned || 0) + ')' +
-        ' &nbsp;|&nbsp; <strong>Student : Staff Ratio (Current):</strong> <span style="color:#581118;font-weight:bold;">' + escapeClientHtml(rec.staffStudentRatio || 'N/A') + '</span>' +
-        ' &nbsp;|&nbsp; <strong>With Additional:</strong> <strong>' + escapeClientHtml(rec.ratioAfterAdditional || 'N/A') + '</strong>' +
-        (rec.hasPracticals ? ' &nbsp;|&nbsp; <strong>Practical Batches:</strong> ' + Number(rec.totalPracticalBatches || 0) : '');
+        '<strong>2. Consolidated Non-Teaching Staff:</strong> Available: ' + Number(rec.staffAvailable || 0) +
+        ' | Additional Required: ' + Number(rec.additionalStaffRequired || 0) +
+        ' | Total Planned: ' + Number(rec.totalStaffPlanned || 0) +
+        ' | Work Entries: ' + ordered.length + ' (' + totalGrandPrint.toFixed(2) + ' hrs)<br/>' +
+        '<strong>3. Statistical Data &amp; Ratios:</strong> Senior Only Ratio (FY–PG II): <span style="color:#581118;font-weight:bold;">' + escapeClientHtml(rec.seniorOnlyRatio || 'N/A') + '</span>' +
+        ' (With Addl.: ' + escapeClientHtml(rec.seniorOnlyRatioAfter || 'N/A') + ')' +
+        ' &nbsp;|&nbsp; Jr + Sr Combined Ratio (XI–PG II): <span style="color:#581118;font-weight:bold;">' + escapeClientHtml(rec.staffStudentRatio || 'N/A') + '</span>' +
+        ' (With Addl.: ' + escapeClientHtml(rec.ratioAfterAdditional || 'N/A') + ')' +
+        ' &nbsp;|&nbsp; Practical Batches: <strong>' + Number(rec.totalPracticalBatches || 0) + '</strong>';
       blk.appendChild(metaDiv);
       page1.appendChild(blk);
     });
@@ -1756,9 +2020,18 @@
       var td1 = document.createElement('td');
       td1.textContent = String(idx + 1);
       var td2 = document.createElement('td');
-      td2.textContent = APP_STATE.lang === 'mr'
-        ? item.activityMr + ' — ' + item.activityEn
-        : item.activityEn + ' — ' + item.activityMr;
+      var enSpan = document.createElement('strong');
+      enSpan.textContent = item.activityEn;
+      var mrSpan = document.createElement('span');
+      mrSpan.className = 'pdf-mr-text';
+      mrSpan.textContent = item.activityMr;
+      if (APP_STATE.lang === 'mr') {
+        td2.appendChild(mrSpan);
+        td2.appendChild(enSpan);
+      } else {
+        td2.appendChild(enSpan);
+        td2.appendChild(mrSpan);
+      }
       var td3 = document.createElement('td');
       td3.textContent = item.sectionType;
       var td4 = document.createElement('td');
@@ -1847,24 +2120,29 @@
     document.getElementById('declarationCheck').checked = false;
 
     if (fullReset) {
-      document.getElementById('hodSelect').value = '';
-      document.getElementById('hodRoleHint').textContent = '';
       document.getElementById('receiptSection').classList.add('hidden');
       document.getElementById('employeeSearchInput').value = '';
       document.getElementById('clearEmpSearchBtn').classList.add('hidden');
       populateAllEmployeesDropdown('', '');
-      resetDepartmentOnly();
       resetEmployeeSelection();
-      APP_STATE.recentSubmissions = [];
-      renderRecentSubmissions();
-      APP_STATE.strengthEditing = false;
-      renderStrengthSection(false);
+      if (APP_STATE.authenticatedHod) {
+        document.getElementById('hodSelect').value = APP_STATE.authenticatedHod;
+        onHodChange();
+      } else {
+        document.getElementById('hodSelect').value = '';
+        document.getElementById('hodRoleHint').textContent = '';
+        resetDepartmentOnly();
+        APP_STATE.recentSubmissions = [];
+        renderRecentSubmissions();
+        APP_STATE.strengthEditing = false;
+        renderStrengthSection(false);
+      }
     }
   }
 
   function refreshHistory() {
     var hodName = document.getElementById('hodSelect').value;
-    if (!hodName) {
+    if (!hodName || APP_STATE.requiresLogin || !APP_STATE.hodSessionToken) {
       APP_STATE.recentSubmissions = [];
       renderRecentSubmissions();
       return;
@@ -1878,7 +2156,7 @@
           renderRecentSubmissions();
         }
       })
-      .getRecentSubmissions(hodName, dept);
+      .getRecentSubmissions(hodName, dept, APP_STATE.hodSessionToken);
   }
 
     function getFilteredHodSubmissions() {
@@ -1901,23 +2179,45 @@
           tbody.innerHTML = '';
 
           var selectedHod = document.getElementById('hodSelect').value;
+          var deptOnly = document.getElementById('filterBySelectedDeptCheck').checked;
+          var selectedDept = document.getElementById('departmentSelect').value;
           var rows = getFilteredHodSubmissions();
 
           var pdfBtn = document.getElementById('exportHodPdfBtn');
+          var receiptDeptBtn = document.getElementById('receiptDeptPdfBtn');
           var printBtn = document.getElementById('printHodPdfBtn');
           var xlsBtn = document.getElementById('exportAllExcelBtn');
+          var gateHint = document.getElementById('deptPdfGateHint');
+
           var hasAnyHodStrength = false;
-          if (selectedHod) {
-            var mappedDepts = APP_STATE.hodMappings.filter(function (m) { return m.hodName === selectedHod; });
+          var hasLockedDept = false;
+          if (selectedHod && !APP_STATE.requiresLogin) {
+            var mappedDepts = APP_STATE.hodMappings.filter(function (m) {
+              if (m.hodName !== selectedHod) return false;
+              if (deptOnly && selectedDept) return m.department === selectedDept;
+              return true;
+            });
             var yr = getSelectedAcademicYear();
-            hasAnyHodStrength = mappedDepts.some(function (m) {
-              return Boolean(getSavedStrength(buildClientDeptYearKey(m.department, yr)));
+            mappedDepts.forEach(function (m) {
+              var rec = getSavedStrength(buildClientDeptYearKey(m.department, yr));
+              if (rec) {
+                hasAnyHodStrength = true;
+                if (rec.isLocked) hasLockedDept = true;
+              }
             });
           }
-          var disableActions = !selectedHod || (rows.length === 0 && !hasAnyHodStrength);
-          if (pdfBtn) pdfBtn.disabled = disableActions;
-          if (printBtn) printBtn.disabled = disableActions;
-          if (xlsBtn) xlsBtn.disabled = disableActions;
+          var disableExcel = !selectedHod || APP_STATE.requiresLogin || (rows.length === 0 && !hasAnyHodStrength);
+          var disableDeptPdf = !selectedHod || APP_STATE.requiresLogin || !hasLockedDept;
+          if (pdfBtn) pdfBtn.disabled = disableDeptPdf;
+          if (receiptDeptBtn) receiptDeptBtn.disabled = disableDeptPdf;
+          if (printBtn) printBtn.disabled = disableDeptPdf;
+          if (xlsBtn) xlsBtn.disabled = disableExcel;
+          if (gateHint) {
+            gateHint.textContent = selectedHod && !APP_STATE.requiresLogin
+              ? (hasLockedDept ? t('deptPdfGateReady') : t('deptPdfGateWait'))
+              : '';
+            gateHint.style.color = hasLockedDept ? '#166534' : '#92400e';
+          }
 
           if (!selectedHod) {
             var promptTr = document.createElement('tr');
@@ -2023,18 +2323,20 @@
       fSel.options[4].textContent = t('dashFilterNone');
     }
     var sSel = document.getElementById('dashStatusFilter');
-    if (sSel && sSel.options.length >= 5) {
+    if (sSel && sSel.options.length >= 6) {
       sSel.options[0].textContent = t('dashAllStatuses');
       sSel.options[1].textContent = t('statusNotStarted');
       sSel.options[2].textContent = t('statusDraft');
       sSel.options[3].textContent = t('statusSubmitted');
       sSel.options[4].textContent = t('statusUpdated');
+      sSel.options[5].textContent = t('statusFinalLocked');
     }
   }
 
   function onDashboardYearChange() {
     var yr = document.getElementById('dashYearFilter').value;
     if (!(window.google && window.google.script && window.google.script.run)) return;
+    if (APP_STATE.requiresLogin || !APP_STATE.hodSessionToken) return;
     google.script.run
       .withSuccessHandler(function (res) {
         if (res && res.ok) {
@@ -2044,7 +2346,7 @@
           renderTrackingDashboard();
         }
       })
-      .getDepartmentTrackingData(yr);
+      .getDepartmentTrackingData(yr, APP_STATE.hodSessionToken, APP_STATE.authenticatedHod);
   }
 
   function toggleTrackingPanel() {
@@ -2054,6 +2356,7 @@
   }
 
   function statusLabelAndClass(code, hasPendingDraft) {
+    if (code === 'FINAL_SUBMITTED') return { text: t('statusFinalLocked'), cls: 'status-final-locked' };
     if (hasPendingDraft && code !== 'DRAFT') {
       return { text: t('statusUpdated') + ' (' + t('pillDraft') + ')', cls: 'status-draft' };
     }
@@ -2156,9 +2459,15 @@
 
       var goBtn = document.createElement('button');
       goBtn.type = 'button';
-      goBtn.className = it.statusCode === 'SUBMITTED' || it.statusCode === 'UPDATED' ? 'btn-secondary btn-sm' : 'btn-primary btn-sm';
-      goBtn.textContent = it.statusCode === 'SUBMITTED' || it.statusCode === 'UPDATED' ? t('actionEdit') : t('actionContinue');
-      goBtn.onclick = function () { resumeDeptTracking(it.hodName, it.department, it.academicYear); };
+      if (it.isLocked || it.statusCode === 'FINAL_SUBMITTED') {
+        goBtn.className = 'btn-secondary btn-sm';
+        goBtn.textContent = t('actionLockedView');
+        goBtn.onclick = function () { viewDeptTracking(it.department, it.academicYear); };
+      } else {
+        goBtn.className = it.statusCode === 'SUBMITTED' || it.statusCode === 'UPDATED' ? 'btn-secondary btn-sm' : 'btn-primary btn-sm';
+        goBtn.textContent = it.statusCode === 'SUBMITTED' || it.statusCode === 'UPDATED' ? t('actionEdit') : t('actionContinue');
+        goBtn.onclick = function () { resumeDeptTracking(it.hodName, it.department, it.academicYear); };
+      }
 
       actWrap.appendChild(viewBtn);
       actWrap.appendChild(goBtn);
@@ -2237,11 +2546,16 @@
     body.appendChild(staffGrid);
 
     var resumeBtn = document.getElementById('deptModalResumeBtn');
-    resumeBtn.textContent = meta.statusCode === 'SUBMITTED' || meta.statusCode === 'UPDATED' ? t('actionEdit') : t('actionContinue');
-    resumeBtn.onclick = function () {
-      closeDeptViewModal();
-      resumeDeptTracking(meta.hodName, meta.department, meta.academicYear);
-    };
+    if (meta.isLocked || meta.statusCode === 'FINAL_SUBMITTED') {
+      resumeBtn.classList.add('hidden');
+    } else {
+      resumeBtn.classList.remove('hidden');
+      resumeBtn.textContent = meta.statusCode === 'SUBMITTED' || meta.statusCode === 'UPDATED' ? t('actionEdit') : t('actionContinue');
+      resumeBtn.onclick = function () {
+        closeDeptViewModal();
+        resumeDeptTracking(meta.hodName, meta.department, meta.academicYear);
+      };
+    }
 
     document.getElementById('deptViewModal').classList.remove('hidden');
   }
@@ -2401,16 +2715,21 @@
       editor.classList.add('hidden');
       pill.classList.add('hidden');
       setAutosaveBadge('', false);
+      applyDepartmentLockFormState(null);
       return;
     }
 
     placeholder.classList.add('hidden');
     var saved = getSavedStrength(deptKey);
-    var serverDraft = getSavedDraft(deptKey);
-    var localDraft = readLocalDraftStorage(dept, year);
+    var isLocked = Boolean(saved && saved.isLocked);
+    var serverDraft = isLocked ? null : getSavedDraft(deptKey);
+    var localDraft = isLocked ? null : readLocalDraftStorage(dept, year);
 
-    pill.classList.remove('pill-pending', 'pill-draft');
-    if (serverDraft || localDraft) {
+    pill.classList.remove('pill-pending', 'pill-draft', 'status-final-locked');
+    if (isLocked) {
+      pill.textContent = 'Locked • ' + t('statusFinalLocked');
+      pill.classList.add('status-final-locked');
+    } else if (serverDraft || localDraft) {
       pill.textContent = '! ' + t('pillDraft');
       pill.classList.add('pill-draft');
     } else if (saved) {
@@ -2420,8 +2739,10 @@
       pill.classList.add('pill-pending');
     }
     pill.classList.remove('hidden');
+    applyDepartmentLockFormState(isLocked ? saved : null);
 
-    if (saved && !serverDraft && !localDraft && !APP_STATE.strengthEditing) {
+    if (saved && (isLocked || (!serverDraft && !localDraft && !APP_STATE.strengthEditing))) {
+      APP_STATE.strengthEditing = false;
       editor.classList.add('hidden');
       renderStrengthSummary(saved);
       summary.classList.remove('hidden');
@@ -2514,7 +2835,7 @@
     table.appendChild(thead);
 
     var tbody = document.createElement('tbody');
-    (APP_STATE.strengthLevels || []).forEach(function (lv) {
+    var appendLevelEditorRow = function (lv) {
       var row = document.createElement('tr');
       row.className = 'level-row';
 
@@ -2578,7 +2899,32 @@
       row.appendChild(totTd);
 
       tbody.appendChild(row);
-    });
+    };
+
+    var juniorLevels = (APP_STATE.strengthLevels || []).filter(function (lv) { return lv.tier === 'JUNIOR'; });
+    var seniorLevels = (APP_STATE.strengthLevels || []).filter(function (lv) { return lv.tier !== 'JUNIOR'; });
+    juniorLevels.forEach(appendLevelEditorRow);
+    if (juniorLevels.length > 0) {
+      var jSubRow = document.createElement('tr');
+      jSubRow.className = 'subtotal-row';
+      jSubRow.innerHTML =
+        '<th scope="row">' + escapeClientHtml(t('juniorSubtotalLabel')) + '</th>' +
+        '<td id="junior-grant" style="text-align:right;">0</td>' +
+        '<td id="junior-nongrant" style="text-align:right;">0</td>' +
+        '<td id="junior-total" class="class-total-cell">0</td>';
+      tbody.appendChild(jSubRow);
+    }
+    seniorLevels.forEach(appendLevelEditorRow);
+    if (seniorLevels.length > 0) {
+      var sSubRow = document.createElement('tr');
+      sSubRow.className = 'subtotal-row';
+      sSubRow.innerHTML =
+        '<th scope="row">' + escapeClientHtml(t('seniorSubtotalLabel')) + '</th>' +
+        '<td id="senior-grant" style="text-align:right;">0</td>' +
+        '<td id="senior-nongrant" style="text-align:right;">0</td>' +
+        '<td id="senior-total" class="class-total-cell">0</td>';
+      tbody.appendChild(sSubRow);
+    }
     table.appendChild(tbody);
 
     var tfoot = document.createElement('tfoot');
@@ -2725,12 +3071,20 @@
 
   function computeStrengthTotals(values) {
     var grant = 0, nonGrant = 0, batches = 0;
+    var juniorGrant = 0, juniorNonGrant = 0, seniorGrant = 0, seniorNonGrant = 0;
     var classTotals = {};
     (APP_STATE.strengthLevels || []).forEach(function (lv) {
       var gS = toCount(values.cells[strengthInputId(lv.key, 'GRANT', 'students')]) || 0;
       var ngS = toCount(values.cells[strengthInputId(lv.key, 'NONGRANT', 'students')]) || 0;
       grant += gS;
       nonGrant += ngS;
+      if (lv.tier === 'JUNIOR') {
+        juniorGrant += gS;
+        juniorNonGrant += ngS;
+      } else {
+        seniorGrant += gS;
+        seniorNonGrant += ngS;
+      }
       classTotals[lv.key] = gS + ngS;
       if (values.hasPracticals) {
         batches += (toCount(values.cells[strengthInputId(lv.key, 'GRANT', 'batches')]) || 0) +
@@ -2741,6 +3095,12 @@
     var extra = toCount(values.additionalStaff) || 0;
     return {
       classTotals: classTotals,
+      juniorGrant: juniorGrant,
+      juniorNonGrant: juniorNonGrant,
+      juniorTotal: juniorGrant + juniorNonGrant,
+      seniorGrant: seniorGrant,
+      seniorNonGrant: seniorNonGrant,
+      seniorTotal: seniorGrant + seniorNonGrant,
       grant: grant,
       nonGrant: nonGrant,
       total: grant + nonGrant,
@@ -2752,13 +3112,14 @@
   }
 
   function buildTotalsCards(container, totals, hasPracticals) {
-    // Student-Staff Ratio is intentionally NOT rendered in the data-entry form or draft views.
+    // Student-Staff Ratios are intentionally NOT rendered in the data-entry form or draft views.
     container.innerHTML = '';
-    var items = [
-      [t('totGrant'), String(totals.grant)],
-      [t('totNonGrant'), String(totals.nonGrant)],
-      [t('totStudents'), String(totals.total)]
-    ];
+    var items = [];
+    if (totals.juniorTotal !== undefined) items.push([t('totJunior'), String(totals.juniorTotal)]);
+    if (totals.seniorTotal !== undefined) items.push([t('totSenior'), String(totals.seniorTotal)]);
+    items.push([t('totGrant'), String(totals.grant)]);
+    items.push([t('totNonGrant'), String(totals.nonGrant)]);
+    items.push([t('totStudents'), String(totals.total)]);
     if (hasPracticals) items.push([t('totBatches'), String(totals.batches)]);
     items.push([t('totStaff'), String(totals.staff)]);
     items.push([t('totAdditional'), String(totals.extra)]);
@@ -2784,12 +3145,16 @@
       var cellEl = document.getElementById('tot-cell-' + lv.key);
       if (cellEl) cellEl.textContent = String(tot.classTotals[lv.key] || 0);
     });
-    var gg = document.getElementById('grand-grant');
-    var gng = document.getElementById('grand-nongrant');
-    var gt = document.getElementById('grand-total');
-    if (gg) gg.textContent = String(tot.grant);
-    if (gng) gng.textContent = String(tot.nonGrant);
-    if (gt) gt.textContent = String(tot.total);
+    var setTxt = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = String(v); };
+    setTxt('junior-grant', tot.juniorGrant);
+    setTxt('junior-nongrant', tot.juniorNonGrant);
+    setTxt('junior-total', tot.juniorTotal);
+    setTxt('senior-grant', tot.seniorGrant);
+    setTxt('senior-nongrant', tot.seniorNonGrant);
+    setTxt('senior-total', tot.seniorTotal);
+    setTxt('grand-grant', tot.grant);
+    setTxt('grand-nongrant', tot.nonGrant);
+    setTxt('grand-total', tot.total);
 
     var plannedEl = document.getElementById('totalStaffPlannedDisplay');
     if (plannedEl) plannedEl.value = String(tot.plannedStaff);
@@ -2815,13 +3180,12 @@
     table.appendChild(thead);
 
     var tbody = document.createElement('tbody');
-    (APP_STATE.strengthLevels || []).forEach(function (lv) {
+    var appendSumRow = function (lv) {
       var tr = document.createElement('tr');
       var th = document.createElement('th');
       th.scope = 'row';
       th.textContent = APP_STATE.lang === 'mr' ? lv.labelMr : lv.labelEn;
       tr.appendChild(th);
-
       var ct = rec.classTotals && rec.classTotals[lv.key] ? rec.classTotals[lv.key] : { grant: 0, nonGrant: 0, total: 0 };
       [ct.grant, ct.nonGrant, ct.total].forEach(function (numVal, cIdx) {
         var td = document.createElement('td');
@@ -2830,7 +3194,19 @@
         tr.appendChild(td);
       });
       tbody.appendChild(tr);
-    });
+    };
+    var levelsAll = APP_STATE.strengthLevels || [];
+    levelsAll.filter(function (lv) { return lv.tier === 'JUNIOR'; }).forEach(appendSumRow);
+    var jTr = document.createElement('tr');
+    jTr.className = 'subtotal-row';
+    jTr.innerHTML = '<th scope="row">' + escapeClientHtml(t('juniorSubtotalLabel')) + '</th><td class="num">' + Number(rec.juniorGrant || 0) + '</td><td class="num">' + Number(rec.juniorNonGrant || 0) + '</td><td class="num class-total-cell">' + Number(rec.juniorTotal || 0) + '</td>';
+    tbody.appendChild(jTr);
+
+    levelsAll.filter(function (lv) { return lv.tier !== 'JUNIOR'; }).forEach(appendSumRow);
+    var sTr = document.createElement('tr');
+    sTr.className = 'subtotal-row';
+    sTr.innerHTML = '<th scope="row">' + escapeClientHtml(t('seniorSubtotalLabel')) + '</th><td class="num">' + Number(rec.seniorGrant || 0) + '</td><td class="num">' + Number(rec.seniorNonGrant || 0) + '</td><td class="num class-total-cell">' + Number(rec.seniorTotal || 0) + '</td>';
+    tbody.appendChild(sTr);
     table.appendChild(tbody);
 
     var tfoot = document.createElement('tfoot');
@@ -2844,6 +3220,8 @@
     table.appendChild(tfoot);
 
     buildTotalsCards(document.getElementById('strengthSummaryTotals'), {
+      juniorTotal: rec.juniorTotal || 0,
+      seniorTotal: rec.seniorTotal || 0,
       grant: rec.totalStudentsGrant || 0,
       nonGrant: rec.totalStudentsNonGrant || 0,
       total: rec.totalStudents || 0,
@@ -2852,9 +3230,126 @@
       extra: rec.additionalStaffRequired || 0,
       plannedStaff: rec.totalStaffPlanned !== undefined ? rec.totalStaffPlanned : (Number(rec.staffAvailable || 0) + Number(rec.additionalStaffRequired || 0))
     }, Boolean(rec.hasPracticals));
+
+    var editBtn = document.getElementById('strengthEditBtn');
+    if (editBtn) editBtn.classList.toggle('hidden', Boolean(rec.isLocked));
+    updateFinalLockUiState();
+  }
+
+  function applyDepartmentLockFormState(lockedRec) {
+    var banner = document.getElementById('deptLockBanner');
+    var bannerText = document.getElementById('deptLockBannerText');
+    var isLocked = Boolean(lockedRec && lockedRec.isLocked);
+    if (banner) banner.classList.toggle('hidden', !isLocked);
+    if (bannerText && isLocked) {
+      bannerText.textContent = t('deptLockedBannerBody')(
+        lockedRec.department,
+        lockedRec.academicYear || getSelectedAcademicYear(),
+        lockedRec.lockedTimestamp || ''
+      );
+    }
+
+    ['employeeSearchInput', 'employeeSelect', 'inTimeInput', 'outTimeInput', 'remarksInput', 'declarationCheck', 'submitBtn'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.disabled = isLocked;
+    });
+    var actInputs = document.querySelectorAll('#activitiesContainer .hours-input');
+    for (var i = 0; i < actInputs.length; i++) {
+      actInputs[i].disabled = isLocked;
+    }
+    var lockResetBtn = document.querySelector('#submissionCard button[onclick^="resetFormState"]');
+    if (lockResetBtn) lockResetBtn.disabled = isLocked;
+  }
+
+  function updateFinalLockUiState() {
+    var panel = document.getElementById('finalLockPanel');
+    var note = document.getElementById('finalLockNote');
+    var chkWrap = document.getElementById('finalLockCheckWrap');
+    var chk = document.getElementById('finalLockConfirmCheck');
+    var btn = document.getElementById('finalLockBtn');
+    if (!panel || !note || !btn) return;
+
+    var rec = getSavedStrength(getSelectedDeptKey());
+    if (!rec) {
+      panel.classList.add('hidden');
+      return;
+    }
+    panel.classList.remove('hidden');
+
+    if (rec.isLocked) {
+      panel.classList.add('locked-done');
+      if (chkWrap) chkWrap.classList.add('hidden');
+      btn.classList.add('hidden');
+      note.textContent = t('finalLockLockedMsg')(rec.lockedTimestamp, rec.lockedByHod || rec.hodName);
+      return;
+    }
+
+    panel.classList.remove('locked-done');
+    if (chkWrap) chkWrap.classList.remove('hidden');
+    btn.classList.remove('hidden');
+
+    var selectedDept = (document.getElementById('departmentSelect').value || '').trim().toLowerCase();
+    var deptSubCount = APP_STATE.recentSubmissions.filter(function (s) {
+      return (s.department || '').trim().toLowerCase() === selectedDept;
+    }).length;
+    var hasRequiredSubs = Number(rec.staffAvailable || 0) === 0 || deptSubCount > 0;
+
+    note.textContent = hasRequiredSubs ? t('finalLockReadyMsg')(deptSubCount) : t('finalLockNeedEmpMsg');
+    if (chk) chk.disabled = !hasRequiredSubs || APP_STATE.isFinalLocking;
+    btn.disabled = APP_STATE.isFinalLocking || !hasRequiredSubs || !chk || !chk.checked;
+    btn.textContent = APP_STATE.isFinalLocking ? t('finalLockingBtn') : t('finalLockBtn');
+  }
+
+  function finalizeDepartmentLock() {
+    if (APP_STATE.isFinalLocking) return;
+    var hodName = document.getElementById('hodSelect').value;
+    var dept = document.getElementById('departmentSelect').value;
+    var year = getSelectedAcademicYear();
+    var chk = document.getElementById('finalLockConfirmCheck');
+    if (!hodName || !dept || !chk || !chk.checked) return;
+
+    APP_STATE.isFinalLocking = true;
+    updateFinalLockUiState();
+    hideAlert();
+
+    google.script.run
+      .withSuccessHandler(function (res) {
+        APP_STATE.isFinalLocking = false;
+        if (!res || !res.ok) {
+          updateFinalLockUiState();
+          showAlert('error', t('errTitle'), (res && (APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn)) || 'Lock failed.');
+          return;
+        }
+        APP_STATE.departmentStrengths = res.departmentStrengths || APP_STATE.departmentStrengths;
+        APP_STATE.departmentDrafts = res.departmentDrafts || APP_STATE.departmentDrafts;
+        APP_STATE.departmentTracking = res.departmentTracking || APP_STATE.departmentTracking;
+        clearLocalDraftStorage(dept, year);
+        chk.checked = false;
+        renderStrengthSection(false);
+        renderTrackingDashboard();
+        renderRecentSubmissions();
+        showAlert('success', t('okTitle'), APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn);
+      })
+      .withFailureHandler(function (err) {
+        APP_STATE.isFinalLocking = false;
+        updateFinalLockUiState();
+        showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
+      })
+      .finalizeDepartmentSubmission({
+        hodName: hodName,
+        department: dept,
+        academicYear: year,
+        hodSessionToken: APP_STATE.hodSessionToken,
+        confirmedFinal: true
+      });
   }
 
   function openStrengthEditor() {
+    var curSaved = getSavedStrength(getSelectedDeptKey());
+    if (curSaved && curSaved.isLocked) {
+      showAlert('error', t('errTitle'), t('deptLockedBannerBody')(curSaved.department, getSelectedAcademicYear(), curSaved.lockedTimestamp));
+      return;
+    }
     APP_STATE.strengthEditing = true;
     APP_STATE.strengthDraft = null;
     renderStrengthSection(false);
@@ -2923,6 +3418,7 @@
     var values = readStrengthEditorValues();
     var draftPayload = {
       hodName: hodName,
+      hodSessionToken: APP_STATE.hodSessionToken,
       department: dept,
       academicYear: year,
       hasPracticals: values.hasPracticals,
@@ -3056,6 +3552,7 @@
       })
       .saveDepartmentStrength({
         hodName: hodName,
+        hodSessionToken: APP_STATE.hodSessionToken,
         department: dept,
         academicYear: year,
         hasPracticals: values.hasPracticals,

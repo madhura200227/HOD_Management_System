@@ -7,6 +7,8 @@ var CACHE_KEYS = {
   MASTER_DATA: 'SP_COLLEGE_MASTER_DATA_V2'
 };
 var CACHE_TTL_SECONDS = 300; // 5 minutes for master reference tables
+var HOD_SESSION_PREFIX = 'SP_HOD_SESSION_';
+var HOD_SESSION_TTL_SECONDS = 21600; // 6 hours
 var DEFAULT_TEST_SPREADSHEET_ID = '1oWtGmFqAMnUj6vnluD0GlavsOHEog6erT231p5nrmcg';
 
 var SUPPORTED_WORK_CATEGORIES = [
@@ -91,9 +93,12 @@ function invalidateAppCache() {
 }
 
 /**
- * Returns all initial reference data and recent submissions needed by the UI in a single RPC call.
+ * Returns reference data and — ONLY when authenticated via session token or Authorized_Email —
+ * returns the logged-in HOD's own previous submissions, strength/drafts, and department tracking.
+ *
+ * @param {string} sessionToken Optional existing session token
  */
-function getInitialAppData() {
+function getInitialAppData(sessionToken) {
   try {
     var ss = getWorkbook_();
     ensureWorkbookReady_(ss);
@@ -101,8 +106,26 @@ function getInitialAppData() {
     var masterData = getCachedMasterData_(ss);
     var defaultYear = normalizeSpaces_(masterData.config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
     var yearOptions = parseAcademicYearOptions_(masterData.config.ACADEMIC_YEAR_OPTIONS, defaultYear);
-    var strengthState = readDepartmentStrengthState_(ss, defaultYear);
-    var tracking = buildDepartmentTrackingList_(ss, masterData, strengthState, defaultYear);
+    var activeEmail = getSafeActiveUserEmail_();
+    var auth = verifyHodSession_(ss, '', sessionToken, masterData.hodMappings);
+
+    var scopedPayload = {
+      requiresLogin: !auth.ok,
+      authenticatedHod: auth.ok ? auth.hodName : '',
+      hodSessionToken: auth.ok ? auth.token : '',
+      departmentStrengths: {},
+      departmentDrafts: {},
+      departmentTracking: [],
+      recentSubmissions: []
+    };
+
+    if (auth.ok) {
+      var hodScoped = buildHodScopedBundle_(ss, masterData, auth.hodName, defaultYear);
+      scopedPayload.departmentStrengths = hodScoped.departmentStrengths;
+      scopedPayload.departmentDrafts = hodScoped.departmentDrafts;
+      scopedPayload.departmentTracking = hodScoped.departmentTracking;
+      scopedPayload.recentSubmissions = hodScoped.recentSubmissions;
+    }
 
     return {
       ok: true,
@@ -115,11 +138,14 @@ function getInitialAppData() {
         activitiesByCategory: masterData.activitiesByCategory,
         supportedCategories: SUPPORTED_WORK_CATEGORIES,
         strengthLevels: CONSOLIDATED_STRENGTH_LEVELS,
-        departmentStrengths: sanitizeStrengthMapForClient_(strengthState.effectiveByKey),
-        departmentDrafts: sanitizeDraftMapForClient_(strengthState.draftByKey),
-        departmentTracking: tracking,
-        recentSubmissions: [],
-        currentUserEmail: getSafeActiveUserEmail_()
+        requiresLogin: scopedPayload.requiresLogin,
+        authenticatedHod: scopedPayload.authenticatedHod,
+        hodSessionToken: scopedPayload.hodSessionToken,
+        departmentStrengths: scopedPayload.departmentStrengths,
+        departmentDrafts: scopedPayload.departmentDrafts,
+        departmentTracking: scopedPayload.departmentTracking,
+        recentSubmissions: scopedPayload.recentSubmissions,
+        currentUserEmail: activeEmail
       }
     };
   } catch (err) {
@@ -130,6 +156,118 @@ function getInitialAppData() {
       messageMr: 'अॅप डेटा लोड करण्यात अडचण आली: ' + err.message
     };
   }
+}
+
+/**
+ * Authenticates an HOD using HOD_Credentials (Access_PIN or Authorized_Email) and returns
+ * a session token plus data strictly scoped to that HOD's own department(s).
+ *
+ * @param {Object} payload { hodName, pin }
+ */
+function authenticateHodLogin(payload) {
+  try {
+    var cleanHod = normalizeSpaces_(payload && payload.hodName);
+    var cleanPin = String(payload && payload.pin !== undefined && payload.pin !== null ? payload.pin : '').trim();
+    if (!cleanHod) {
+      return buildValidationError_(
+        'HOD_REQUIRED',
+        'Please select your HOD / Authority Name to sign in.',
+        'लॉगिन करण्यासाठी कृपया प्रथम तुमचे नाव (विभागप्रमुख) निवडा.'
+      );
+    }
+
+    var ss = getWorkbook_();
+    ensureWorkbookReady_(ss);
+    var masterData = getCachedMasterData_(ss);
+    var hodMappings = masterData.hodMappings || [];
+
+    var canonicalHod = '';
+    for (var m = 0; m < hodMappings.length; m++) {
+      if (hodMappings[m].hodName.toLowerCase() === cleanHod.toLowerCase()) {
+        canonicalHod = hodMappings[m].hodName;
+        break;
+      }
+    }
+    if (!canonicalHod) {
+      return buildValidationError_(
+        'INVALID_HOD',
+        'Selected HOD / Authority is not active in HOD_Department_Map.',
+        'निवडलेले विभागप्रमुख अधिकृत यादीत सक्रिय नाहीत.'
+      );
+    }
+
+    var creds = readHodCredentialsDirect_(ss);
+    var credRow = null;
+    for (var c = 0; c < creds.length; c++) {
+      if (creds[c].hodName.toLowerCase() === canonicalHod.toLowerCase()) {
+        credRow = creds[c];
+        break;
+      }
+    }
+    if (!credRow || !credRow.isActive) {
+      return buildValidationError_(
+        'HOD_CREDENTIAL_DISABLED',
+        'Login is not active for ' + canonicalHod + '. Please contact College Admin.',
+        canonicalHod + ' यांच्यासाठी लॉगिन सक्रिय नाही. कृपया महाविद्यालय प्रशासनाशी संपर्क साधा.'
+      );
+    }
+
+    var activeEmail = getSafeActiveUserEmail_().toLowerCase();
+    var emailAuthorized = Boolean(activeEmail && credRow.authorizedEmail && credRow.authorizedEmail.toLowerCase() === activeEmail);
+    var pinMatched = Boolean(cleanPin && credRow.accessPin && cleanPin === credRow.accessPin);
+
+    if (!pinMatched && !(emailAuthorized && !cleanPin)) {
+      return buildValidationError_(
+        'INVALID_CREDENTIALS',
+        'Invalid Access PIN for ' + canonicalHod + '. Verify your PIN from College Office / HOD_Credentials sheet.',
+        canonicalHod + ' यांच्यासाठी पिन (Access PIN) चुकीचा आहे. कृपया कार्यालयातून पिन तपासा.',
+        { loginPin: 'Invalid PIN / पिन चुकीचा आहे' }
+      );
+    }
+
+    var token = createHodSession_(canonicalHod, activeEmail);
+    recordHodLastLogin_(ss, credRow.rowIndex);
+
+    var defaultYear = normalizeSpaces_(masterData.config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
+    var scoped = buildHodScopedBundle_(ss, masterData, canonicalHod, defaultYear);
+
+    return {
+      ok: true,
+      authenticatedHod: canonicalHod,
+      hodSessionToken: token,
+      departmentStrengths: scoped.departmentStrengths,
+      departmentDrafts: scoped.departmentDrafts,
+      departmentTracking: scoped.departmentTracking,
+      recentSubmissions: scoped.recentSubmissions,
+      messageEn: 'Signed in as ' + canonicalHod + '. Loaded your department data.',
+      messageMr: canonicalHod + ' म्हणून यशस्वी लॉगिन झाले. तुमचा विभाग डेटा लोड केला आहे.'
+    };
+  } catch (err) {
+    Logger.log('authenticateHodLogin error: ' + err.stack);
+    return {
+      ok: false,
+      errorCode: 'SERVER_ERROR',
+      messageEn: 'Login failed: ' + err.message,
+      messageMr: 'लॉगिन करताना त्रुटी आली: ' + err.message
+    };
+  }
+}
+
+/**
+ * Invalidates an active HOD session token.
+ *
+ * @param {string} sessionToken
+ */
+function logoutHodSession(sessionToken) {
+  try {
+    var clean = normalizeSpaces_(sessionToken);
+    if (clean) {
+      CacheService.getScriptCache().remove(HOD_SESSION_PREFIX + clean);
+    }
+  } catch (err) {
+    Logger.log('logoutHodSession warning: ' + err.message);
+  }
+  return { ok: true };
 }
 
 /**
@@ -152,19 +290,28 @@ function getEmployeesByDepartment(departmentName) {
 }
 
 /**
- * Fetches live recent submissions strictly scoped to the selected HOD (and optional department).
+ * Fetches live recent submissions strictly scoped to the authenticated HOD (and optional department).
  *
  * @param {string} hodName
  * @param {string} departmentFilter
+ * @param {string} sessionToken
  */
-function getRecentSubmissions(hodName, departmentFilter) {
+function getRecentSubmissions(hodName, departmentFilter, sessionToken) {
   try {
     var cleanHod = normalizeSpaces_(hodName);
     if (!cleanHod) {
       return { ok: true, recentSubmissions: [] };
     }
     var ss = getWorkbook_();
-    var rows = readRecentSubmissions_(ss, cleanHod, departmentFilter || '', 500);
+    var auth = verifyHodSession_(ss, cleanHod, sessionToken);
+    if (!auth.ok) {
+      return buildValidationError_(
+        'AUTH_REQUIRED',
+        'Please sign in with your HOD Access PIN to view previous departmental submissions.',
+        'मागील विभाग नोंदी पाहण्यासाठी कृपया प्रथम विभागप्रमुख पिनने लॉगिन करा.'
+      );
+    }
+    var rows = readRecentSubmissions_(ss, auth.hodName, departmentFilter || '', 500);
     return { ok: true, recentSubmissions: rows };
   } catch (err) {
     return { ok: false, messageEn: err.message, messageMr: err.message };
@@ -249,8 +396,17 @@ function submitWorkDistribution(payload) {
       );
     }
 
-    // 1. Verify HOD -> Department authorization
-    var hodMatch = findHodMapping_(hodMappings, hodName, department);
+    // 1. Verify HOD authentication & Department authorization
+    var auth = verifyHodSession_(ss, hodName, payload.hodSessionToken, hodMappings);
+    if (!auth.ok) {
+      return buildValidationError_(
+        'AUTH_REQUIRED',
+        'Session expired or not signed in. Please log in with your HOD Access PIN first.',
+        'सत्र कालबाह्य झाले आहे किंवा लॉगिन केलेले नाही. कृपया प्रथम विभागप्रमुख पिनने लॉगिन करा.'
+      );
+    }
+
+    var hodMatch = findHodMapping_(hodMappings, auth.hodName, department);
     if (!hodMatch) {
       return buildValidationError_(
         'INVALID_HOD_DEPARTMENT',
@@ -260,11 +416,18 @@ function submitWorkDistribution(payload) {
       );
     }
 
-    // 1b. Finalized Department Student Strength must be saved before employee work entries
+    // 1b. Finalized Department Student Strength must be saved and NOT permanently locked
     var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
     var academicYear = normalizeSpaces_(payload.academicYear) || defaultYear;
     var strengthState = readDepartmentStrengthState_(ss, defaultYear);
     var strengthKey = buildDeptYearKey_(hodMatch.department, academicYear);
+    if (strengthState.lockedByKey[strengthKey]) {
+      return buildValidationError_(
+        'DEPARTMENT_LOCKED',
+        'Final submission is already completed and permanently locked for ' + hodMatch.department + ' (' + academicYear + '). No further employee entries or edits are allowed.',
+        hodMatch.department + ' (' + academicYear + ') विभागाची अंतिम नोंद आधीच पूर्ण व लॉक झाली आहे. यापुढे कोणतीही नोंद किंवा बदल करता येणार नाही.'
+      );
+    }
     if (!strengthState.finalByKey[strengthKey]) {
       return buildValidationError_(
         'DEPT_STRENGTH_REQUIRED',
@@ -525,7 +688,8 @@ function submitWorkDistribution(payload) {
     // Clear pending employee work-entry draft while preserving finalized Department_Strength, then refresh summary
     syncDepartmentSummarySheet_(ss);
     var updatedRecent = readRecentSubmissions_(ss, hodMatch.hodName, '', 500);
-    var updatedTracking = buildDepartmentTrackingList_(ss, { hodMappings: hodMappings, config: config }, readDepartmentStrengthState_(ss, defaultYear), academicYear);
+    var updatedState = readDepartmentStrengthState_(ss, defaultYear);
+    var updatedTracking = buildDepartmentTrackingList_(ss, { hodMappings: hodMappings, config: config }, updatedState, academicYear, hodMatch.hodName);
 
     return {
       ok: true,
@@ -611,6 +775,10 @@ var DEPT_SHORT_CODES = {
   'b.b.a': 'BBA',
   'biotechnology': 'BIO',
   'microbiology': 'MIC',
+  'vice principal arts office': 'VPA',
+  'vice principal science office': 'VPS',
+  'vice principal jr college office': 'VPJ',
+  'principal office': 'PRI',
   'girls hostel': 'GHO',
   'boys hostel': 'BHO',
   'administration': 'ADM',
@@ -660,24 +828,34 @@ function saveDepartmentDraft(payload) {
 }
 
 /**
- * Returns live departmental tracking dashboard items for a given Academic Year (or 'ALL').
+ * Returns live departmental tracking dashboard items strictly for the authenticated HOD.
  * Excludes Student-Staff Ratio from dashboard payloads cleanly.
  *
  * @param {string} academicYearFilter
+ * @param {string} sessionToken
+ * @param {string} hodName
  */
-function getDepartmentTrackingData(academicYearFilter) {
+function getDepartmentTrackingData(academicYearFilter, sessionToken, hodName) {
   try {
     var ss = getWorkbook_();
     ensureWorkbookReady_(ss);
     var masterData = getCachedMasterData_(ss);
+    var auth = verifyHodSession_(ss, hodName || '', sessionToken, masterData.hodMappings);
+    if (!auth.ok) {
+      return buildValidationError_(
+        'AUTH_REQUIRED',
+        'Please log in as an HOD to view departmental tracking.',
+        'विभाग ट्रॅकिंग पाहण्यासाठी कृपया विभागप्रमुख लॉगिन करा.'
+      );
+    }
     var defaultYear = normalizeSpaces_(masterData.config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
     var state = readDepartmentStrengthState_(ss, defaultYear);
     var targetYear = normalizeSpaces_(academicYearFilter) || defaultYear;
-    var tracking = buildDepartmentTrackingList_(ss, masterData, state, targetYear);
+    var tracking = buildDepartmentTrackingList_(ss, masterData, state, targetYear, auth.hodName);
     return {
       ok: true,
-      departmentStrengths: sanitizeStrengthMapForClient_(state.effectiveByKey),
-      departmentDrafts: sanitizeDraftMapForClient_(state.draftByKey),
+      departmentStrengths: filterStrengthMapByHod_(sanitizeStrengthMapForClient_(state.effectiveByKey), auth.hodName, masterData.hodMappings),
+      departmentDrafts: filterStrengthMapByHod_(sanitizeDraftMapForClient_(state.draftByKey), auth.hodName, masterData.hodMappings),
       departmentTracking: tracking
     };
   } catch (err) {
@@ -687,14 +865,149 @@ function getDepartmentTrackingData(academicYearFilter) {
 }
 
 /**
- * Returns authoritative print data (submissions + finalized strength with calculated ratio)
- * exclusively when generating the final departmental PDF report for printing.
+ * Permanently finalizes and locks a department's data (Strength, Batches, Staff, and Employee Work Entries)
+ * so that no further edits or submissions are allowed and the Official Final Departmental PDF unlocks.
+ *
+ * @param {Object} payload { hodName, department, academicYear, hodSessionToken, confirmedFinal }
+ */
+function finalizeDepartmentSubmission(payload) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+  } catch (lockErr) {
+    return {
+      ok: false,
+      errorCode: 'LOCK_TIMEOUT',
+      messageEn: 'System is busy. Please try again in a few seconds.',
+      messageMr: 'प्रणाली व्यस्त आहे. कृपया काही सेकंदांनी पुन्हा प्रयत्न करा.'
+    };
+  }
+
+  try {
+    if (!payload || typeof payload !== 'object' || payload.confirmedFinal !== true) {
+      return buildValidationError_(
+        'CONFIRMATION_REQUIRED',
+        'Please confirm that all departmental data is complete before final locking.',
+        'अंतिम लॉक करण्यापूर्वी कृपया सर्व विभाग माहिती पूर्ण असल्याची खात्री करा.'
+      );
+    }
+
+    var ss = getWorkbook_();
+    ensureWorkbookReady_(ss);
+    var config = readConfigMapDirect_(ss);
+    var hodMappings = readHodMappingsDirect_(ss);
+    var auth = verifyHodSession_(ss, payload.hodName, payload.hodSessionToken, hodMappings);
+    if (!auth.ok) {
+      return buildValidationError_(
+        'AUTH_REQUIRED',
+        'Please sign in with your HOD Access PIN before final submission.',
+        'अंतिम सबमिट करण्यापूर्वी कृपया विभागप्रमुख पिनने लॉगिन करा.'
+      );
+    }
+
+    var department = normalizeSpaces_(payload.department);
+    var hodMatch = findHodMapping_(hodMappings, auth.hodName, department);
+    if (!hodMatch) {
+      return buildValidationError_(
+        'INVALID_HOD_DEPARTMENT',
+        'Selected HOD and Department combination is not active.',
+        'निवडलेले विभागप्रमुख व विभाग सक्रिय नाहीत.'
+      );
+    }
+
+    var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
+    var academicYear = normalizeSpaces_(payload.academicYear) || defaultYear;
+    var deptYearKey = buildDeptYearKey_(hodMatch.department, academicYear);
+    var state = readDepartmentStrengthState_(ss, defaultYear);
+
+    if (state.lockedByKey[deptYearKey]) {
+      return buildValidationError_(
+        'DEPARTMENT_LOCKED',
+        hodMatch.department + ' (' + academicYear + ') is already finally submitted and locked.',
+        hodMatch.department + ' (' + academicYear + ') आधीच अंतिम सबमिट व लॉक केलेला आहे.'
+      );
+    }
+
+    var finalRec = state.finalByKey[deptYearKey];
+    if (!finalRec) {
+      return buildValidationError_(
+        'DEPT_STRENGTH_REQUIRED',
+        'Please save Step 2 (Department Student Strength & Staffing) before Final Submit & Lock.',
+        'अंतिम सबमिट व लॉक करण्यापूर्वी कृपया टप्पा २ (विद्यार्थी संख्या व कर्मचारी माहिती) जतन करा.'
+      );
+    }
+
+    var subStats = readSubmissionCountsByDept_(ss);
+    var deptStat = subStats[hodMatch.department.toLowerCase()] || { count: 0, totalHours: 0 };
+    if (finalRec.staffAvailable > 0 && deptStat.count === 0) {
+      return buildValidationError_(
+        'EMPLOYEE_SUBMISSION_REQUIRED',
+        'Please submit work distribution for at least one non-teaching employee in ' + hodMatch.department + ' before Final Submit & Lock.',
+        'अंतिम सबमिट व लॉक करण्यापूर्वी कृपया ' + hodMatch.department + ' विभागातील किमान एका शिक्षकेतर कर्मचाऱ्याची कार्य नोंद सबमिट करा.'
+      );
+    }
+
+    var now = new Date();
+    var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
+    var lockedTs = Utilities.formatDate(now, tz, 'dd/MM/yyyy HH:mm:ss');
+    var recordId =
+      'FIN-' + Utilities.formatDate(now, tz, 'yyyyMMdd-HHmmss') + '-' + String(Math.floor(1000 + Math.random() * 9000));
+    var submittedBy = getSafeActiveUserEmail_() || 'WebApp User';
+
+    var lockedSnapshot = JSON.parse(JSON.stringify(finalRec));
+    lockedSnapshot.recordId = recordId;
+    lockedSnapshot.timestamp = lockedTs;
+    lockedSnapshot.hodName = hodMatch.hodName;
+    lockedSnapshot.department = hodMatch.department;
+    lockedSnapshot.deptCode = hodMatch.deptCode || getDepartmentCode_(hodMatch.department, hodMatch.mappingId);
+    lockedSnapshot.academicYear = academicYear;
+    lockedSnapshot.status = 'FINAL_SUBMITTED';
+    lockedSnapshot.recordType = 'FINAL';
+    lockedSnapshot.isLocked = true;
+    lockedSnapshot.lockedTimestamp = lockedTs;
+    lockedSnapshot.lockedByHod = hodMatch.hodName;
+
+    var rowValuesByHeader = buildStrengthSheetRowMap_(lockedSnapshot, now, 'FINAL_SUBMITTED', 'FINAL', submittedBy, finalRec.languageUsed || 'English');
+    var sheet = ensureDepartmentStrengthSheet_(ss);
+    appendRowByHeaderMap_(sheet, rowValuesByHeader);
+    syncDepartmentSummarySheet_(ss);
+
+    var updatedState = readDepartmentStrengthState_(ss, defaultYear);
+    var updatedTracking = buildDepartmentTrackingList_(ss, { hodMappings: hodMappings, config: config }, updatedState, academicYear, hodMatch.hodName);
+
+    return {
+      ok: true,
+      isLocked: true,
+      record: sanitizeStrengthRecordForClient_(lockedSnapshot),
+      departmentStrengths: filterStrengthMapByHod_(sanitizeStrengthMapForClient_(updatedState.effectiveByKey), hodMatch.hodName, hodMappings),
+      departmentDrafts: filterStrengthMapByHod_(sanitizeDraftMapForClient_(updatedState.draftByKey), hodMatch.hodName, hodMappings),
+      departmentTracking: updatedTracking,
+      messageEn: 'Departmental data for ' + hodMatch.department + ' (' + academicYear + ') has been permanently finalized & locked. Official Final Departmental PDF is now unlocked.',
+      messageMr: hodMatch.department + ' (' + academicYear + ') विभागाची सर्व माहिती कायमची अंतिम सबमिट व लॉक झाली आहे. आता अंतिम विभाग पीडीएफ डाउनलोड/प्रिंट करता येईल.'
+    };
+  } catch (err) {
+    Logger.log('finalizeDepartmentSubmission error: ' + err.stack);
+    return {
+      ok: false,
+      errorCode: 'SERVER_ERROR',
+      messageEn: 'Failed to lock final submission: ' + err.message,
+      messageMr: 'अंतिम नोंद लॉक करताना त्रुटी आली: ' + err.message
+    };
+  } finally {
+    try { lock.releaseLock(); } catch (e) {}
+  }
+}
+
+/**
+ * Returns authoritative print data (submissions + finalized strength with calculated dual ratios)
+ * exclusively after completion & final locking for printing the official departmental PDF.
  *
  * @param {string} hodName
  * @param {string} departmentFilter
  * @param {string} academicYearFilter
+ * @param {string} sessionToken
  */
-function getDepartmentPrintData(hodName, departmentFilter, academicYearFilter) {
+function getDepartmentPrintData(hodName, departmentFilter, academicYearFilter, sessionToken) {
   try {
     var cleanHod = normalizeSpaces_(hodName);
     if (!cleanHod) {
@@ -702,23 +1015,40 @@ function getDepartmentPrintData(hodName, departmentFilter, academicYearFilter) {
     }
     var ss = getWorkbook_();
     ensureWorkbookReady_(ss);
+    var auth = verifyHodSession_(ss, cleanHod, sessionToken);
+    if (!auth.ok) {
+      return buildValidationError_(
+        'AUTH_REQUIRED',
+        'Please sign in with your HOD Access PIN to generate the Final Departmental PDF.',
+        'अंतिम विभाग पीडीएफ काढण्यासाठी कृपया विभागप्रमुख पिनने लॉगिन करा.'
+      );
+    }
+
     var config = readConfigMapDirect_(ss);
     var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
     var targetYear = normalizeSpaces_(academicYearFilter) || defaultYear;
-    var submissions = readRecentSubmissions_(ss, cleanHod, departmentFilter || '', 500).slice().reverse();
-    var deptSummaries = collectHodFinalStrengthSummaries_(ss, cleanHod, departmentFilter || '', targetYear, defaultYear);
+    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', targetYear, defaultYear, true);
 
-    if (submissions.length === 0 && deptSummaries.length === 0) {
-      return {
-        ok: false,
-        messageEn: 'No saved departmental strength or employee submissions found for ' + cleanHod + '.',
-        messageMr: cleanHod + ' यांच्यासाठी कोणतीही जतन केलेली विभाग माहिती किंवा कर्मचारी नोंद आढळली नाही.'
-      };
+    if (deptSummaries.length === 0) {
+      return buildValidationError_(
+        'NOT_FINALIZED',
+        'Final Departmental PDF is enabled only after completing all entries and clicking "Final Submit & Lock Department". Once locked, no further editing is possible.',
+        'सर्व माहिती पूर्ण करून "अंतिम सबमिट व लॉक करा" बटणावर क्लिक केल्यानंतरच अंतिम विभाग पीडीएफ सुरू होईल.'
+      );
     }
+
+    var lockedDeptMap = {};
+    for (var sIdx = 0; sIdx < deptSummaries.length; sIdx++) {
+      lockedDeptMap[deptSummaries[sIdx].department.toLowerCase()] = true;
+    }
+    var allSubs = readRecentSubmissions_(ss, auth.hodName, departmentFilter || '', 500).slice().reverse();
+    var submissions = allSubs.filter(function(sub) {
+      return Boolean(sub.department && lockedDeptMap[sub.department.toLowerCase()]);
+    });
 
     return {
       ok: true,
-      hodName: cleanHod,
+      hodName: auth.hodName,
       departmentFilter: departmentFilter || '',
       academicYear: targetYear,
       deptSummaries: deptSummaries,
@@ -758,7 +1088,16 @@ function persistDepartmentStrengthOrDraft_(payload, isDraft) {
 
     var hodName = normalizeSpaces_(payload.hodName);
     var department = normalizeSpaces_(payload.department);
-    var hodMatch = hodName && department ? findHodMapping_(hodMappings, hodName, department) : null;
+    var auth = verifyHodSession_(ss, hodName, payload.hodSessionToken, hodMappings);
+    if (!auth.ok) {
+      return buildValidationError_(
+        'AUTH_REQUIRED',
+        'Please sign in with your HOD Access PIN before saving or modifying department records.',
+        'विभाग माहिती जतन करण्यापूर्वी कृपया विभागप्रमुख पिनने लॉगिन करा.'
+      );
+    }
+
+    var hodMatch = department ? findHodMapping_(hodMappings, auth.hodName, department) : null;
     if (!hodMatch) {
       return buildValidationError_(
         'INVALID_HOD_DEPARTMENT',
@@ -771,18 +1110,37 @@ function persistDepartmentStrengthOrDraft_(payload, isDraft) {
     var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
     var academicYear = normalizeSpaces_(payload.academicYear) || defaultYear;
     var deptCode = hodMatch.deptCode || getDepartmentCode_(hodMatch.department, hodMatch.mappingId);
+    var deptYearKey = buildDeptYearKey_(hodMatch.department, academicYear);
+    var priorState = readDepartmentStrengthState_(ss, defaultYear);
+
+    if (priorState.lockedByKey[deptYearKey]) {
+      return buildValidationError_(
+        'DEPARTMENT_LOCKED',
+        'Final submission is already completed and permanently locked for ' + hodMatch.department + ' (' + academicYear + '). No further editing is permitted.',
+        hodMatch.department + ' (' + academicYear + ') विभागाची अंतिम नोंद पूर्ण व लॉक झालेली आहे. यापुढे कोणताही बदल करता येणार नाही.'
+      );
+    }
+
     var hasPracticals = payload.hasPracticals === true;
     var levelsIn = payload.levels && typeof payload.levels === 'object' ? payload.levels : {};
     var fieldErrors = {};
     var levelsOut = {};
     var classTotals = {};
-    var totals = { grant: 0, nonGrant: 0, batches: 0 };
+    var totals = { grant: 0, nonGrant: 0, batchesGrant: 0, batchesNonGrant: 0, batches: 0 };
+    var juniorGrant = 0;
+    var juniorNonGrant = 0;
+    var seniorGrant = 0;
+    var seniorNonGrant = 0;
 
     for (var l = 0; l < STRENGTH_LEVELS.length; l++) {
-      var lvKey = STRENGTH_LEVELS[l].key;
+      var lvDef = STRENGTH_LEVELS[l];
+      var lvKey = lvDef.key;
+      var isJunior = lvDef.tier === 'JUNIOR';
       levelsOut[lvKey] = {};
       var rowGrant = 0;
       var rowNonGrant = 0;
+      var rowBatchesGrant = 0;
+      var rowBatchesNonGrant = 0;
 
       for (var f = 0; f < STRENGTH_FUNDING.length; f++) {
         var fKey = STRENGTH_FUNDING[f].key;
@@ -817,17 +1175,28 @@ function persistDepartmentStrengthOrDraft_(payload, isDraft) {
         };
         if (fKey === 'GRANT') {
           rowGrant = safeStudents;
+          rowBatchesGrant = safeBatches;
           totals.grant += safeStudents;
+          totals.batchesGrant += safeBatches;
+          if (isJunior) juniorGrant += safeStudents;
+          else seniorGrant += safeStudents;
         } else {
           rowNonGrant = safeStudents;
+          rowBatchesNonGrant = safeBatches;
           totals.nonGrant += safeStudents;
+          totals.batchesNonGrant += safeBatches;
+          if (isJunior) juniorNonGrant += safeStudents;
+          else seniorNonGrant += safeStudents;
         }
         totals.batches += safeBatches;
       }
       classTotals[lvKey] = {
         grant: rowGrant,
         nonGrant: rowNonGrant,
-        total: rowGrant + rowNonGrant
+        total: rowGrant + rowNonGrant,
+        batchesGrant: rowBatchesGrant,
+        batchesNonGrant: rowBatchesNonGrant,
+        batchesTotal: rowBatchesGrant + rowBatchesNonGrant
       };
     }
 
@@ -859,7 +1228,11 @@ function persistDepartmentStrengthOrDraft_(payload, isDraft) {
     var safeStaffAvail = staffAvailable === null ? 0 : staffAvailable;
     var safeAdditional = additionalStaff === null ? 0 : additionalStaff;
     var totalStaffPlanned = safeStaffAvail + safeAdditional;
-    var totalStudents = totals.grant + totals.nonGrant;
+    var juniorTotal = juniorGrant + juniorNonGrant;
+    var seniorTotal = seniorGrant + seniorNonGrant;
+    var totalStudents = juniorTotal + seniorTotal;
+    var ratioSeniorOnly = formatStaffStudentRatio_(seniorTotal, safeStaffAvail);
+    var ratioSeniorOnlyAfter = formatStaffStudentRatio_(seniorTotal, totalStaffPlanned);
     var ratioNow = formatStaffStudentRatio_(totalStudents, safeStaffAvail);
     var ratioAfter = formatStaffStudentRatio_(totalStudents, totalStaffPlanned);
     var remarks = normalizeSpaces_(payload.remarks).slice(0, 500);
@@ -867,8 +1240,6 @@ function persistDepartmentStrengthOrDraft_(payload, isDraft) {
 
     var workDraft = payload.workDraft && typeof payload.workDraft === 'object' ? payload.workDraft : null;
 
-    var priorState = readDepartmentStrengthState_(ss, defaultYear);
-    var deptYearKey = buildDeptYearKey_(hodMatch.department, academicYear);
     var hadPriorFinal = Boolean(priorState.finalByKey[deptYearKey]);
     var rowStatus = isDraft ? 'DRAFT' : (hadPriorFinal ? 'UPDATED' : 'SUBMITTED');
     var recordType = isDraft ? 'DRAFT' : 'FINAL';
@@ -892,78 +1263,51 @@ function persistDepartmentStrengthOrDraft_(payload, isDraft) {
       mode: 'CONSOLIDATED',
       status: rowStatus,
       recordType: recordType,
+      isLocked: false,
+      lockedTimestamp: '',
+      lockedByHod: '',
       levels: levelsOut,
       classTotals: classTotals,
+      juniorGrant: juniorGrant,
+      juniorNonGrant: juniorNonGrant,
+      juniorTotal: juniorTotal,
+      seniorGrant: seniorGrant,
+      seniorNonGrant: seniorNonGrant,
+      seniorTotal: seniorTotal,
       totalStudentsGrant: totals.grant,
       totalStudentsNonGrant: totals.nonGrant,
       totalStudents: totalStudents,
+      totalBatchesGrant: totals.batchesGrant,
+      totalBatchesNonGrant: totals.batchesNonGrant,
       totalPracticalBatches: totals.batches,
       staffAvailable: safeStaffAvail,
       staffAvailableInput: rawStaffAvail,
       additionalStaffRequired: safeAdditional,
       additionalStaffInput: rawAdditionalStaff,
       totalStaffPlanned: totalStaffPlanned,
+      seniorOnlyRatio: ratioSeniorOnly,
+      seniorOnlyRatioAfter: ratioSeniorOnlyAfter,
       staffStudentRatio: ratioNow,
       ratioAfterAdditional: ratioAfter,
       remarks: remarks,
-      workDraft: workDraft
+      workDraft: workDraft,
+      languageUsed: languageUsed
     };
 
-    var rowValuesByHeader = {
-      Record_ID: recordId,
-      Timestamp: now,
-      HOD_Name: hodMatch.hodName,
-      Department: hodMatch.department,
-      Has_Practicals: hasPracticals ? 'YES' : 'NO',
-      Funding_Type: 'Consolidated',
-      Total_Students_Grant: totals.grant,
-      Total_Students_NonGrant: totals.nonGrant,
-      Total_Students: totalStudents,
-      Total_Practical_Batches: totals.batches,
-      Staff_Available: safeStaffAvail,
-      Additional_Staff_Required: safeAdditional,
-      Staff_Student_Ratio: ratioNow,
-      Ratio_After_Additional_Staff: ratioAfter,
-      Remarks: remarks,
-      Language_Used: languageUsed,
-      Submitted_By_User: submittedBy,
-      Status: rowStatus,
-      Strength_JSON: JSON.stringify(record),
-      Academic_Year: academicYear,
-      Department_Code: deptCode,
-      FY_Total: classTotals.FY ? classTotals.FY.total : 0,
-      SY_Total: classTotals.SY ? classTotals.SY.total : 0,
-      TY_Total: classTotals.TY ? classTotals.TY.total : 0,
-      PG1_Total: classTotals.PG1 ? classTotals.PG1.total : 0,
-      PG2_Total: classTotals.PG2 ? classTotals.PG2.total : 0,
-      Total_Staff_Planned: totalStaffPlanned,
-      Record_Type: recordType,
-      Work_Draft_JSON: workDraft ? JSON.stringify(workDraft) : ''
-    };
-    for (var rl = 0; rl < STRENGTH_LEVELS.length; rl++) {
-      var lv = STRENGTH_LEVELS[rl].key;
-      for (var rf = 0; rf < STRENGTH_FUNDING.length; rf++) {
-        var colPart = STRENGTH_FUNDING[rf].colPart;
-        var c = levelsOut[lv][STRENGTH_FUNDING[rf].key];
-        rowValuesByHeader[lv + '_' + colPart + '_Students'] = c.students;
-        rowValuesByHeader[lv + '_' + colPart + '_Practical_Batches'] = c.batches;
-        rowValuesByHeader[lv + '_' + colPart + '_Batch_Strength'] = c.batchStrength;
-      }
-    }
-
+    var rowValuesByHeader = buildStrengthSheetRowMap_(record, now, rowStatus, recordType, submittedBy, languageUsed);
     var sheet = ensureDepartmentStrengthSheet_(ss);
     appendRowByHeaderMap_(sheet, rowValuesByHeader);
     syncDepartmentSummarySheet_(ss);
 
     var updatedState = readDepartmentStrengthState_(ss, defaultYear);
-    var updatedTracking = buildDepartmentTrackingList_(ss, { hodMappings: hodMappings, config: config }, updatedState, academicYear);
+    var updatedTracking = buildDepartmentTrackingList_(ss, { hodMappings: hodMappings, config: config }, updatedState, academicYear, hodMatch.hodName);
 
     return {
       ok: true,
       isDraft: isDraft,
       record: sanitizeStrengthRecordForClient_(record),
-      departmentStrengths: sanitizeStrengthMapForClient_(updatedState.effectiveByKey),
-      departmentDrafts: sanitizeDraftMapForClient_(updatedState.draftByKey),
+      departmentStrengths: filterStrengthMapByHod_(sanitizeStrengthMapForClient_(updatedState.effectiveByKey), hodMatch.hodName, hodMappings),
+      departmentDrafts: filterStrengthMapByHod_(sanitizeDraftMapForClient_(updatedState.draftByKey), hodMatch.hodName, hodMappings),
       departmentTracking: updatedTracking,
       messageEn: isDraft
         ? 'Draft saved for ' + hodMatch.department + ' (' + academicYear + ').'
@@ -992,6 +1336,71 @@ function persistDepartmentStrengthOrDraft_(payload, isDraft) {
 }
 
 /**
+ * Builds the Department_Strength header->value map cleanly for both Save Strength and Final Submit & Lock.
+ * @private
+ */
+function buildStrengthSheetRowMap_(record, nowDate, rowStatus, recordType, submittedBy, languageUsed) {
+  var ct = record.classTotals || {};
+  var map = {
+    Record_ID: record.recordId,
+    Timestamp: nowDate,
+    HOD_Name: record.hodName,
+    Department: record.department,
+    Has_Practicals: record.hasPracticals ? 'YES' : 'NO',
+    Funding_Type: 'Consolidated',
+    Total_Students_Grant: record.totalStudentsGrant,
+    Total_Students_NonGrant: record.totalStudentsNonGrant,
+    Total_Students: record.totalStudents,
+    Total_Practical_Batches: record.totalPracticalBatches,
+    Staff_Available: record.staffAvailable,
+    Additional_Staff_Required: record.additionalStaffRequired,
+    Staff_Student_Ratio: record.staffStudentRatio,
+    Ratio_After_Additional_Staff: record.ratioAfterAdditional,
+    Remarks: record.remarks || '',
+    Language_Used: languageUsed || 'English',
+    Submitted_By_User: submittedBy || 'WebApp User',
+    Status: rowStatus,
+    Strength_JSON: JSON.stringify(record),
+    Academic_Year: record.academicYear,
+    Department_Code: record.deptCode,
+    FY_Total: ct.FY ? ct.FY.total : 0,
+    SY_Total: ct.SY ? ct.SY.total : 0,
+    TY_Total: ct.TY ? ct.TY.total : 0,
+    PG1_Total: ct.PG1 ? ct.PG1.total : 0,
+    PG2_Total: ct.PG2 ? ct.PG2.total : 0,
+    Total_Staff_Planned: record.totalStaffPlanned,
+    Record_Type: recordType,
+    Work_Draft_JSON: record.workDraft ? JSON.stringify(record.workDraft) : '',
+    XI_Total: ct.XI ? ct.XI.total : 0,
+    XII_Total: ct.XII ? ct.XII.total : 0,
+    Junior_Students_Grant: record.juniorGrant || 0,
+    Junior_Students_NonGrant: record.juniorNonGrant || 0,
+    Junior_Students_Total: record.juniorTotal || 0,
+    Senior_Students_Grant: record.seniorGrant || 0,
+    Senior_Students_NonGrant: record.seniorNonGrant || 0,
+    Senior_Students_Total: record.seniorTotal || 0,
+    Senior_Only_Ratio: record.seniorOnlyRatio || 'N/A',
+    Senior_Only_Ratio_After: record.seniorOnlyRatioAfter || 'N/A',
+    Is_Locked: record.isLocked ? 'TRUE' : 'FALSE',
+    Locked_Timestamp: record.lockedTimestamp || '',
+    Locked_By_Hod: record.lockedByHod || ''
+  };
+  for (var rl = 0; rl < STRENGTH_LEVELS.length; rl++) {
+    var lv = STRENGTH_LEVELS[rl].key;
+    for (var rf = 0; rf < STRENGTH_FUNDING.length; rf++) {
+      var colPart = STRENGTH_FUNDING[rf].colPart;
+      var c = record.levels && record.levels[lv] && record.levels[lv][STRENGTH_FUNDING[rf].key]
+        ? record.levels[lv][STRENGTH_FUNDING[rf].key]
+        : { students: 0, batches: 0, batchStrength: 0 };
+      map[lv + '_' + colPart + '_Students'] = c.students;
+      map[lv + '_' + colPart + '_Practical_Batches'] = c.batches;
+      map[lv + '_' + colPart + '_Batch_Strength'] = c.batchStrength;
+    }
+  }
+  return map;
+}
+
+/**
  * Appends a row aligning every value dynamically with the sheet's existing column headers.
  * @private
  */
@@ -1006,8 +1415,8 @@ function appendRowByHeaderMap_(sheet, map) {
 }
 
 /**
- * Strips Student-Staff Ratio fields before sending strength or draft records to browser form/UI.
- * Ratio is preserved in Google Sheets and only rendered inside Final PDF exports/printing.
+ * Strips all Student-Staff Ratio fields before sending strength or draft records to browser form/UI.
+ * Ratios are preserved in Google Sheets and only rendered inside Final PDF exports/printing.
  * @private
  */
 function sanitizeStrengthRecordForClient_(rec) {
@@ -1015,6 +1424,8 @@ function sanitizeStrengthRecordForClient_(rec) {
   var copy = JSON.parse(JSON.stringify(rec));
   delete copy.staffStudentRatio;
   delete copy.ratioAfterAdditional;
+  delete copy.seniorOnlyRatio;
+  delete copy.seniorOnlyRatioAfter;
   return copy;
 }
 
@@ -1043,6 +1454,7 @@ function readDepartmentStrengthState_(ss, defaultAcademicYear) {
     finalByKey: {},
     draftByKey: {},
     effectiveByKey: {},
+    lockedByKey: {},
     finalByDeptFallback: {}
   };
   if (!sheet || sheet.getLastRow() <= 1) return out;
@@ -1063,6 +1475,9 @@ function readDepartmentStrengthState_(ss, defaultAcademicYear) {
   var tsIdx = idx.Timestamp !== undefined ? idx.Timestamp : 1;
   var fundingIdx = idx.Funding_Type !== undefined ? idx.Funding_Type : 5;
   var workDraftIdx = idx.Work_Draft_JSON !== undefined ? idx.Work_Draft_JSON : -1;
+  var isLockedIdx = idx.Is_Locked !== undefined ? idx.Is_Locked : -1;
+  var lockedTsIdx = idx.Locked_Timestamp !== undefined ? idx.Locked_Timestamp : -1;
+  var lockedByIdx = idx.Locked_By_Hod !== undefined ? idx.Locked_By_Hod : -1;
 
   // Group chronologically so we can merge legacy single-funding rows cleanly
   var buckets = {};
@@ -1090,6 +1505,11 @@ function readDepartmentStrengthState_(ss, defaultAcademicYear) {
     if (!workDraft && workDraftIdx >= 0 && row[workDraftIdx]) {
       try { workDraft = JSON.parse(String(row[workDraftIdx])); } catch (e2) { workDraft = null; }
     }
+    var rowIsLocked = (isLockedIdx >= 0 && String(row[isLockedIdx] || '').trim().toUpperCase() === 'TRUE') ||
+      status === 'FINAL_SUBMITTED' ||
+      parsed.isLocked === true;
+    var rowLockedTs = (lockedTsIdx >= 0 ? normalizeSpaces_(row[lockedTsIdx]) : '') || normalizeSpaces_(parsed.lockedTimestamp) || (rowIsLocked ? tsFormatted : '');
+    var rowLockedBy = (lockedByIdx >= 0 ? normalizeSpaces_(row[lockedByIdx]) : '') || normalizeSpaces_(parsed.lockedByHod) || normalizeSpaces_(parsed.hodName);
 
     var key = buildDeptYearKey_(dept, year);
     if (!buckets[key]) {
@@ -1102,7 +1522,10 @@ function readDepartmentStrengthState_(ss, defaultAcademicYear) {
         finalCount: 0,
         lastFinalSeq: 0,
         latestDraft: null,
-        lastDraftSeq: 0
+        lastDraftSeq: 0,
+        isLocked: false,
+        lockedTimestamp: '',
+        lockedByHod: ''
       };
     }
     var b = buckets[key];
@@ -1114,6 +1537,11 @@ function readDepartmentStrengthState_(ss, defaultAcademicYear) {
     } else {
       b.finalCount++;
       b.lastFinalSeq = r;
+      if (rowIsLocked) {
+        b.isLocked = true;
+        b.lockedTimestamp = rowLockedTs;
+        b.lockedByHod = rowLockedBy;
+      }
       if (fundingRaw === 'CONSOLIDATED' || fundingRaw === 'BOTH' || normRec.mode === 'CONSOLIDATED') {
         b.consolidatedFinal = normRec;
       } else if (fundingRaw === 'NONGRANT' || fundingRaw === 'NON-GRANT') {
@@ -1132,22 +1560,28 @@ function readDepartmentStrengthState_(ss, defaultAcademicYear) {
 
     if (bucket.consolidatedFinal) {
       finalRec = bucket.consolidatedFinal;
-      finalRec.status = bucket.finalCount > 1 ? 'UPDATED' : 'SUBMITTED';
+      finalRec.status = bucket.isLocked ? 'FINAL_SUBMITTED' : (bucket.finalCount > 1 ? 'UPDATED' : 'SUBMITTED');
       finalRec.versionCount = bucket.finalCount;
     } else if (bucket.legacyGrant || bucket.legacyNonGrant) {
       finalRec = mergeLegacyGrantAndNonGrantRecords_(bucket.legacyGrant, bucket.legacyNonGrant, bucket.finalCount);
     }
 
     if (finalRec) {
+      if (bucket.isLocked) {
+        finalRec.isLocked = true;
+        finalRec.status = 'FINAL_SUBMITTED';
+        finalRec.lockedTimestamp = bucket.lockedTimestamp;
+        finalRec.lockedByHod = bucket.lockedByHod;
+        out.lockedByKey[bKey] = finalRec;
+      }
       out.finalByKey[bKey] = finalRec;
       out.finalByDeptFallback[bucket.dept.toLowerCase()] = finalRec;
     }
-    if (bucket.latestDraft && bucket.lastDraftSeq > bucket.lastFinalSeq) {
+    if (!bucket.isLocked && bucket.latestDraft && bucket.lastDraftSeq > bucket.lastFinalSeq) {
       bucket.latestDraft.status = 'DRAFT';
       out.draftByKey[bKey] = bucket.latestDraft;
     }
 
-    // Effective object exposed to editor/summary: prefers finalized, unless only a draft exists
     if (finalRec) {
       out.effectiveByKey[bKey] = finalRec;
     }
@@ -1156,7 +1590,7 @@ function readDepartmentStrengthState_(ss, defaultAcademicYear) {
 }
 
 /**
- * Ensures consistent fields (classTotals, consolidated totals, safe ratio) on any Strength record.
+ * Ensures consistent fields (classTotals, Junior/Senior subtotals, dual ratios, lock state).
  * @private
  */
 function normalizeStrengthRecordObject_(parsed, dept, year, timestampStr, status, workDraft) {
@@ -1164,11 +1598,18 @@ function normalizeStrengthRecordObject_(parsed, dept, year, timestampStr, status
   var classTotals = {};
   var totalGrant = 0;
   var totalNonGrant = 0;
-  var totalBatches = 0;
+  var totalBatchesGrant = 0;
+  var totalBatchesNonGrant = 0;
+  var juniorGrant = 0;
+  var juniorNonGrant = 0;
+  var seniorGrant = 0;
+  var seniorNonGrant = 0;
   var hasPracticals = Boolean(parsed && parsed.hasPracticals);
 
   for (var l = 0; l < STRENGTH_LEVELS.length; l++) {
-    var lv = STRENGTH_LEVELS[l].key;
+    var lvDef = STRENGTH_LEVELS[l];
+    var lv = lvDef.key;
+    var isJunior = lvDef.tier === 'JUNIOR';
     if (!levels[lv]) levels[lv] = {};
     if (!levels[lv].GRANT) levels[lv].GRANT = { students: 0, batches: 0, batchStrength: 0 };
     if (!levels[lv].NONGRANT) levels[lv].NONGRANT = { students: 0, batches: 0, batchStrength: 0 };
@@ -1187,14 +1628,32 @@ function normalizeStrengthRecordObject_(parsed, dept, year, timestampStr, status
 
     totalGrant += gS;
     totalNonGrant += ngS;
-    totalBatches += gB + ngB;
-    classTotals[lv] = { grant: gS, nonGrant: ngS, total: gS + ngS };
+    totalBatchesGrant += gB;
+    totalBatchesNonGrant += ngB;
+    if (isJunior) {
+      juniorGrant += gS;
+      juniorNonGrant += ngS;
+    } else {
+      seniorGrant += gS;
+      seniorNonGrant += ngS;
+    }
+    classTotals[lv] = {
+      grant: gS,
+      nonGrant: ngS,
+      total: gS + ngS,
+      batchesGrant: gB,
+      batchesNonGrant: ngB,
+      batchesTotal: gB + ngB
+    };
   }
 
   var staffAvail = Number(parsed && parsed.staffAvailable !== undefined ? parsed.staffAvailable : 0);
   var additionalStaff = Number(parsed && parsed.additionalStaffRequired !== undefined ? parsed.additionalStaffRequired : 0);
   var totalStaffPlanned = staffAvail + additionalStaff;
-  var totalStudents = totalGrant + totalNonGrant;
+  var juniorTotal = juniorGrant + juniorNonGrant;
+  var seniorTotal = seniorGrant + seniorNonGrant;
+  var totalStudents = juniorTotal + seniorTotal;
+  var isLocked = status === 'FINAL_SUBMITTED' || Boolean(parsed && parsed.isLocked);
 
   return {
     recordId: parsed.recordId || '',
@@ -1206,22 +1665,36 @@ function normalizeStrengthRecordObject_(parsed, dept, year, timestampStr, status
     hasPracticals: hasPracticals,
     fundingType: parsed.fundingType || 'CONSOLIDATED',
     mode: parsed.mode || '',
-    status: status || parsed.status || 'SUBMITTED',
+    status: isLocked ? 'FINAL_SUBMITTED' : (status || parsed.status || 'SUBMITTED'),
+    isLocked: isLocked,
+    lockedTimestamp: parsed.lockedTimestamp || (isLocked ? timestampStr : ''),
+    lockedByHod: parsed.lockedByHod || (isLocked ? (parsed.hodName || '') : ''),
     levels: levels,
     classTotals: classTotals,
+    juniorGrant: juniorGrant,
+    juniorNonGrant: juniorNonGrant,
+    juniorTotal: juniorTotal,
+    seniorGrant: seniorGrant,
+    seniorNonGrant: seniorNonGrant,
+    seniorTotal: seniorTotal,
     totalStudentsGrant: totalGrant,
     totalStudentsNonGrant: totalNonGrant,
     totalStudents: totalStudents,
-    totalPracticalBatches: totalBatches,
+    totalBatchesGrant: totalBatchesGrant,
+    totalBatchesNonGrant: totalBatchesNonGrant,
+    totalPracticalBatches: totalBatchesGrant + totalBatchesNonGrant,
     staffAvailable: staffAvail,
     staffAvailableInput: parsed.staffAvailableInput !== undefined ? String(parsed.staffAvailableInput) : String(staffAvail),
     additionalStaffRequired: additionalStaff,
     additionalStaffInput: parsed.additionalStaffInput !== undefined ? String(parsed.additionalStaffInput) : String(additionalStaff),
     totalStaffPlanned: totalStaffPlanned,
+    seniorOnlyRatio: formatStaffStudentRatio_(seniorTotal, staffAvail),
+    seniorOnlyRatioAfter: formatStaffStudentRatio_(seniorTotal, totalStaffPlanned),
     staffStudentRatio: formatStaffStudentRatio_(totalStudents, staffAvail),
     ratioAfterAdditional: formatStaffStudentRatio_(totalStudents, totalStaffPlanned),
     remarks: parsed.remarks || '',
-    workDraft: workDraft || parsed.workDraft || null
+    workDraft: workDraft || parsed.workDraft || null,
+    languageUsed: parsed.languageUsed || 'English'
   };
 }
 
@@ -1299,17 +1772,19 @@ function readSubmissionCountsByDept_(ss) {
  * Never exposes Student-Staff Ratio.
  * @private
  */
-function buildDepartmentTrackingList_(ss, masterData, state, academicYear) {
+function buildDepartmentTrackingList_(ss, masterData, state, academicYear, hodFilter) {
   var config = masterData && masterData.config ? masterData.config : readConfigMapDirect_(ss);
   var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
   var targetYear = normalizeSpaces_(academicYear) || defaultYear;
   var hodMappings = masterData && masterData.hodMappings ? masterData.hodMappings : readHodMappingsDirect_(ss);
   var subStats = readSubmissionCountsByDept_(ss);
+  var targetHod = normalizeSpaces_(hodFilter).toLowerCase();
 
   var seenDept = {};
   var list = [];
   for (var i = 0; i < hodMappings.length; i++) {
     var m = hodMappings[i];
+    if (targetHod && m.hodName.toLowerCase() !== targetHod) continue;
     var deptKey = m.department.toLowerCase();
     if (seenDept[deptKey]) continue;
     seenDept[deptKey] = true;
@@ -1318,9 +1793,12 @@ function buildDepartmentTrackingList_(ss, masterData, state, academicYear) {
     var fin = state.finalByKey[key] || null;
     var drf = state.draftByKey[key] || null;
     var subStat = subStats[deptKey] || { count: 0, totalHours: 0, lastUpdated: '' };
+    var isLocked = Boolean((fin && fin.isLocked) || state.lockedByKey[key]);
 
     var statusCode = 'NOT_STARTED';
-    if (drf && !fin) {
+    if (isLocked) {
+      statusCode = 'FINAL_SUBMITTED';
+    } else if (drf && !fin) {
       statusCode = 'DRAFT';
     } else if (fin) {
       statusCode = fin.status === 'UPDATED' ? 'UPDATED' : 'SUBMITTED';
@@ -1333,6 +1811,7 @@ function buildDepartmentTrackingList_(ss, masterData, state, academicYear) {
     var hasGrant = Boolean(activeRec && activeRec.totalStudentsGrant > 0);
     var hasNonGrant = Boolean(activeRec && activeRec.totalStudentsNonGrant > 0);
     var fundingCategory = hasGrant && hasNonGrant ? 'BOTH' : hasGrant ? 'GRANT' : hasNonGrant ? 'NONGRANT' : 'NONE';
+    var readyForFinalLock = Boolean(!isLocked && fin && !drf && (subStat.count > 0 || fin.staffAvailable === 0));
 
     list.push({
       deptCode: m.deptCode || getDepartmentCode_(m.department, m.mappingId),
@@ -1343,14 +1822,20 @@ function buildDepartmentTrackingList_(ss, masterData, state, academicYear) {
       hodRole: m.hodRole,
       academicYear: targetYear,
       statusCode: statusCode,
+      isLocked: isLocked,
+      lockedTimestamp: fin && fin.lockedTimestamp ? fin.lockedTimestamp : '',
+      readyForFinalLock: readyForFinalLock,
       hasPendingDraft: Boolean(drf),
       fundingCategory: fundingCategory,
       hasGrant: hasGrant,
       hasNonGrant: hasNonGrant,
       lastUpdated: lastUpdated,
+      juniorTotal: activeRec ? (activeRec.juniorTotal || 0) : 0,
+      seniorTotal: activeRec ? (activeRec.seniorTotal || 0) : 0,
       totalStudentsGrant: activeRec ? activeRec.totalStudentsGrant : 0,
       totalStudentsNonGrant: activeRec ? activeRec.totalStudentsNonGrant : 0,
       totalStudents: activeRec ? activeRec.totalStudents : 0,
+      totalPracticalBatches: activeRec ? (activeRec.totalPracticalBatches || 0) : 0,
       staffAvailable: activeRec ? activeRec.staffAvailable : 0,
       additionalStaffRequired: activeRec ? activeRec.additionalStaffRequired : 0,
       totalStaffPlanned: activeRec ? activeRec.totalStaffPlanned : 0,
@@ -1367,7 +1852,7 @@ function buildDepartmentTrackingList_(ss, masterData, state, academicYear) {
 
 /**
  * Rebuilds the clean executive Department_Master_Summary tab from live sheet data.
- * Safe to invoke on setup, draft save, finalized strength save, and work submissions.
+ * Aligns 44 columns cleanly (XI, XII, Junior Total, FY..PG2, Senior Total, Dual Ratios, Lock Status).
  * @private
  */
 function syncDepartmentSummarySheet_(ss) {
@@ -1392,8 +1877,9 @@ function syncDepartmentSummarySheet_(ss) {
   var statusLabels = {
     NOT_STARTED: 'Not Started',
     DRAFT: 'Draft / Partially Filled',
-    SUBMITTED: 'Submitted',
-    UPDATED: 'Updated'
+    SUBMITTED: 'Submitted (Editable)',
+    UPDATED: 'Updated (Editable)',
+    FINAL_SUBMITTED: 'Final Submitted & Locked'
   };
 
   var rows = [];
@@ -1403,36 +1889,36 @@ function syncDepartmentSummarySheet_(ss) {
     var fin = state.finalByKey[key] || null;
     var drf = state.draftByKey[key] || null;
     var rec = fin || drf;
+    var isLocked = Boolean((fin && fin.isLocked) || state.lockedByKey[key]);
     var subStat = subStats[dm.department.toLowerCase()] || { count: 0, totalHours: 0, lastUpdated: '' };
 
     var stCode = 'NOT_STARTED';
-    if (drf && !fin) stCode = 'DRAFT';
+    if (isLocked) stCode = 'FINAL_SUBMITTED';
+    else if (drf && !fin) stCode = 'DRAFT';
     else if (fin) stCode = fin.status === 'UPDATED' ? 'UPDATED' : 'SUBMITTED';
     else if (subStat.count > 0) stCode = 'DRAFT';
 
-    var fyG = rec && rec.classTotals.FY ? rec.classTotals.FY.grant : 0;
-    var fyNG = rec && rec.classTotals.FY ? rec.classTotals.FY.nonGrant : 0;
-    var syG = rec && rec.classTotals.SY ? rec.classTotals.SY.grant : 0;
-    var syNG = rec && rec.classTotals.SY ? rec.classTotals.SY.nonGrant : 0;
-    var tyG = rec && rec.classTotals.TY ? rec.classTotals.TY.grant : 0;
-    var tyNG = rec && rec.classTotals.TY ? rec.classTotals.TY.nonGrant : 0;
-    var pg1G = rec && rec.classTotals.PG1 ? rec.classTotals.PG1.grant : 0;
-    var pg1NG = rec && rec.classTotals.PG1 ? rec.classTotals.PG1.nonGrant : 0;
-    var pg2G = rec && rec.classTotals.PG2 ? rec.classTotals.PG2.grant : 0;
-    var pg2NG = rec && rec.classTotals.PG2 ? rec.classTotals.PG2.nonGrant : 0;
+    function cg(lv, field) {
+      return rec && rec.classTotals && rec.classTotals[lv] ? Number(rec.classTotals[lv][field] || 0) : 0;
+    }
 
     rows.push([
       dm.deptCode || getDepartmentCode_(dm.department, dm.mappingId),
       dm.department,
       dm.hodName,
       defaultYear,
-      drf && fin ? 'Updated (Draft Pending)' : statusLabels[stCode],
+      !isLocked && drf && fin ? 'Updated (Draft Pending)' : statusLabels[stCode],
+      isLocked ? 'LOCKED' : 'OPEN',
       (rec && rec.timestamp) || subStat.lastUpdated || '',
-      fyG, fyNG, fyG + fyNG,
-      syG, syNG, syG + syNG,
-      tyG, tyNG, tyG + tyNG,
-      pg1G, pg1NG, pg1G + pg1NG,
-      pg2G, pg2NG, pg2G + pg2NG,
+      cg('XI', 'grant'), cg('XI', 'nonGrant'), cg('XI', 'total'),
+      cg('XII', 'grant'), cg('XII', 'nonGrant'), cg('XII', 'total'),
+      rec ? (rec.juniorTotal || 0) : 0,
+      cg('FY', 'grant'), cg('FY', 'nonGrant'), cg('FY', 'total'),
+      cg('SY', 'grant'), cg('SY', 'nonGrant'), cg('SY', 'total'),
+      cg('TY', 'grant'), cg('TY', 'nonGrant'), cg('TY', 'total'),
+      cg('PG1', 'grant'), cg('PG1', 'nonGrant'), cg('PG1', 'total'),
+      cg('PG2', 'grant'), cg('PG2', 'nonGrant'), cg('PG2', 'total'),
+      rec ? (rec.seniorTotal || 0) : 0,
       rec ? rec.totalStudentsGrant : 0,
       rec ? rec.totalStudentsNonGrant : 0,
       rec ? rec.totalStudents : 0,
@@ -1441,8 +1927,10 @@ function syncDepartmentSummarySheet_(ss) {
       rec ? rec.staffAvailable : 0,
       rec ? rec.additionalStaffRequired : 0,
       rec ? rec.totalStaffPlanned : 0,
-      rec ? rec.staffStudentRatio : 'N/A',
-      rec ? rec.ratioAfterAdditional : 'N/A',
+      rec ? (rec.seniorOnlyRatio || 'N/A') : 'N/A',
+      rec ? (rec.seniorOnlyRatioAfter || 'N/A') : 'N/A',
+      rec ? (rec.staffStudentRatio || 'N/A') : 'N/A',
+      rec ? (rec.ratioAfterAdditional || 'N/A') : 'N/A',
       subStat.count,
       subStat.totalHours
     ]);
@@ -1459,10 +1947,10 @@ function syncDepartmentSummarySheet_(ss) {
 }
 
 /**
- * Collects finalized Department_Strength records (with calculated ratio) for an HOD's PDF report.
+ * Collects finalized (and optionally only locked) Department_Strength records for an HOD's PDF report.
  * @private
  */
-function collectHodFinalStrengthSummaries_(ss, hodName, departmentFilter, academicYear, defaultYear) {
+function collectHodFinalStrengthSummaries_(ss, hodName, departmentFilter, academicYear, defaultYear, requireLocked) {
   var mappings = readHodMappingsDirect_(ss);
   var state = readDepartmentStrengthState_(ss, defaultYear);
   var hTarget = normalizeSpaces_(hodName).toLowerCase();
@@ -1479,8 +1967,11 @@ function collectHodFinalStrengthSummaries_(ss, hodName, departmentFilter, academ
     if (seen[dk]) continue;
     seen[dk] = true;
 
-    var rec = state.finalByKey[buildDeptYearKey_(m.department, targetYear)] || state.finalByDeptFallback[dk] || null;
-    if (rec) list.push(rec);
+    var key = buildDeptYearKey_(m.department, targetYear);
+    var rec = state.finalByKey[key] || state.finalByDeptFallback[dk] || null;
+    if (!rec) continue;
+    if (requireLocked && !rec.isLocked) continue;
+    list.push(rec);
   }
   return list;
 }
@@ -1946,6 +2437,159 @@ function getSafeActiveUserEmail_() {
 }
 
 /* ============================================================================
+ * HOD AUTHENTICATION, SESSION TOKENS & STRICT PER-HOD SCOPING
+ * Ensures every HOD only views and modifies their own departmental records.
+ * ========================================================================== */
+
+/**
+ * Reads per-HOD PIN / Authorized_Email credentials dynamically by header name.
+ * Never exposed to client JS.
+ * @private
+ */
+function readHodCredentialsDirect_(ss) {
+  var sheet = ensureHodCredentialsSheet_(ss);
+  var list = [];
+  if (!sheet || sheet.getLastRow() <= 1) return list;
+
+  var values = sheet.getDataRange().getValues();
+  var headers = values[0].map(function(h) { return normalizeSpaces_(h); });
+  var idx = {};
+  for (var h = 0; h < headers.length; h++) {
+    if (headers[h]) idx[headers[h]] = h;
+  }
+
+  var hodIdx = idx.HOD_Name !== undefined ? idx.HOD_Name : 1;
+  var pinIdx = idx.Access_PIN !== undefined ? idx.Access_PIN : 4;
+  var emailIdx = idx.Authorized_Email !== undefined ? idx.Authorized_Email : 5;
+  var activeIdx = idx.Is_Active !== undefined ? idx.Is_Active : 7;
+
+  for (var r = 1; r < values.length; r++) {
+    var row = values[r];
+    var hodName = normalizeSpaces_(row[hodIdx]);
+    if (!hodName) continue;
+    var activeVal = String(row[activeIdx] === undefined || row[activeIdx] === '' ? 'TRUE' : row[activeIdx]).trim().toUpperCase();
+    list.push({
+      rowIndex: r + 1,
+      hodName: hodName,
+      accessPin: String(row[pinIdx] === null || row[pinIdx] === undefined ? '' : row[pinIdx]).replace(/^'/, '').trim(),
+      authorizedEmail: normalizeSpaces_(row[emailIdx]).toLowerCase(),
+      isActive: activeVal !== 'FALSE' && activeVal !== 'NO' && activeVal !== '0'
+    });
+  }
+  return list;
+}
+
+/** @private */
+function generateHodSessionToken_() {
+  return 'HOD-' + new Date().getTime().toString(36) + '-' + Math.floor(1e6 + Math.random() * 9e8).toString(36);
+}
+
+/** @private */
+function createHodSession_(hodName, email) {
+  var token = generateHodSessionToken_();
+  var payload = JSON.stringify({
+    hodName: hodName,
+    email: email || '',
+    issuedAt: new Date().getTime()
+  });
+  try {
+    CacheService.getScriptCache().put(HOD_SESSION_PREFIX + token, payload, HOD_SESSION_TTL_SECONDS);
+  } catch (err) {
+    Logger.log('Session cache write warning: ' + err.message);
+  }
+  return token;
+}
+
+/**
+ * Validates either an issued session token or a matching Authorized_Email from Google Session.
+ * @private
+ */
+function verifyHodSession_(ss, expectedHodName, sessionToken, optHodMappings) {
+  var targetHod = normalizeSpaces_(expectedHodName).toLowerCase();
+  var cleanToken = normalizeSpaces_(sessionToken);
+
+  if (cleanToken) {
+    try {
+      var raw = CacheService.getScriptCache().get(HOD_SESSION_PREFIX + cleanToken);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        var tokHod = normalizeSpaces_(parsed.hodName);
+        if (tokHod && (!targetHod || tokHod.toLowerCase() === targetHod)) {
+          return { ok: true, hodName: tokHod, token: cleanToken, method: 'TOKEN' };
+        }
+      }
+    } catch (e) {
+      Logger.log('Session token verify error: ' + e.message);
+    }
+  }
+
+  // Automatic Google-account verification when Authorized_Email matches HOD_Credentials
+  var activeEmail = getSafeActiveUserEmail_().toLowerCase();
+  if (activeEmail) {
+    var creds = readHodCredentialsDirect_(ss);
+    for (var i = 0; i < creds.length; i++) {
+      if (!creds[i].isActive || !creds[i].authorizedEmail) continue;
+      if (creds[i].authorizedEmail === activeEmail) {
+        if (!targetHod || creds[i].hodName.toLowerCase() === targetHod) {
+          var issuedToken = cleanToken || createHodSession_(creds[i].hodName, activeEmail);
+          return { ok: true, hodName: creds[i].hodName, token: issuedToken, method: 'EMAIL' };
+        }
+      }
+    }
+  }
+
+  return { ok: false, hodName: '', token: '' };
+}
+
+/** @private */
+function recordHodLastLogin_(ss, rowIndex) {
+  try {
+    if (!rowIndex || rowIndex < 2) return;
+    var sheet = ss.getSheetByName(SHEET_NAMES.HOD_CREDENTIALS);
+    if (!sheet) return;
+    var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
+    sheet.getRange(rowIndex, 7).setValue(Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss'));
+  } catch (e) {
+    Logger.log('recordHodLastLogin_ warning: ' + e.message);
+  }
+}
+
+/**
+ * Keeps only strength/draft map entries belonging to departments headed by hodName.
+ * @private
+ */
+function filterStrengthMapByHod_(strengthMap, hodName, hodMappings) {
+  var hTarget = normalizeSpaces_(hodName).toLowerCase();
+  var allowedDepts = {};
+  for (var i = 0; i < (hodMappings || []).length; i++) {
+    if (hodMappings[i].hodName.toLowerCase() === hTarget) {
+      allowedDepts[hodMappings[i].department.toLowerCase()] = true;
+    }
+  }
+  var out = {};
+  var keys = Object.keys(strengthMap || {});
+  for (var k = 0; k < keys.length; k++) {
+    var rec = strengthMap[keys[k]];
+    var deptKey = normalizeSpaces_(rec && rec.department).toLowerCase();
+    if (deptKey && allowedDepts[deptKey]) {
+      out[keys[k]] = rec;
+    }
+  }
+  return out;
+}
+
+/** @private */
+function buildHodScopedBundle_(ss, masterData, hodName, defaultYear) {
+  var strengthState = readDepartmentStrengthState_(ss, defaultYear);
+  return {
+    departmentStrengths: filterStrengthMapByHod_(sanitizeStrengthMapForClient_(strengthState.effectiveByKey), hodName, masterData.hodMappings),
+    departmentDrafts: filterStrengthMapByHod_(sanitizeDraftMapForClient_(strengthState.draftByKey), hodName, masterData.hodMappings),
+    departmentTracking: buildDepartmentTrackingList_(ss, masterData, strengthState, defaultYear, hodName),
+    recentSubmissions: readRecentSubmissions_(ss, hodName, '', 500)
+  };
+}
+
+/* ============================================================================
  * PDF REPORT & EXCEL (.XLSX) EXPORT ENDPOINTS
  * ========================================================================== */
 
@@ -1954,7 +2598,7 @@ function getSafeActiveUserEmail_() {
  *
  * @param {string} submissionId
  */
-function exportSubmissionPdf(submissionId) {
+function exportSubmissionPdf(submissionId, sessionToken) {
   try {
     var ss = getWorkbook_();
     var sub = findSubmissionById_(ss, submissionId);
@@ -1964,6 +2608,14 @@ function exportSubmissionPdf(submissionId) {
         messageEn: 'Submission record not found: ' + submissionId,
         messageMr: 'नोंद आढळली नाही: ' + submissionId
       };
+    }
+    var auth = verifyHodSession_(ss, sub.hodName, sessionToken);
+    if (!auth.ok) {
+      return buildValidationError_(
+        'AUTH_REQUIRED',
+        'Please sign in with your HOD Access PIN to download individual reports.',
+        'वैयक्तिक अहवाल डाउनलोड करण्यासाठी कृपया विभागप्रमुख पिनने लॉगिन करा.'
+      );
     }
 
     var html = buildSubmissionReportHtml_(sub);
@@ -1991,8 +2643,9 @@ function exportSubmissionPdf(submissionId) {
  * Generates a 2-sheet Excel (.xlsx) workbook for a single committed submission.
  *
  * @param {string} submissionId
+ * @param {string} sessionToken
  */
-function exportSubmissionExcel(submissionId) {
+function exportSubmissionExcel(submissionId, sessionToken) {
   try {
     var ss = getWorkbook_();
     var sub = findSubmissionById_(ss, submissionId);
@@ -2002,6 +2655,14 @@ function exportSubmissionExcel(submissionId) {
         messageEn: 'Submission record not found: ' + submissionId,
         messageMr: 'नोंद आढळली नाही: ' + submissionId
       };
+    }
+    var auth = verifyHodSession_(ss, sub.hodName, sessionToken);
+    if (!auth.ok) {
+      return buildValidationError_(
+        'AUTH_REQUIRED',
+        'Please sign in with your HOD Access PIN to download Excel reports.',
+        'एक्सेल अहवाल डाउनलोड करण्यासाठी कृपया विभागप्रमुख पिनने लॉगिन करा.'
+      );
     }
 
     var summaryRows = [
@@ -2076,7 +2737,7 @@ function exportSubmissionExcel(submissionId) {
  * @param {string} hodName
  * @param {string} departmentFilter Optional department filter
  */
-function exportHodDepartmentPdf(hodName, departmentFilter, academicYear) {
+function exportHodDepartmentPdf(hodName, departmentFilter, academicYear, sessionToken) {
   try {
     var cleanHod = normalizeSpaces_(hodName);
     if (!cleanHod) {
@@ -2089,27 +2750,43 @@ function exportHodDepartmentPdf(hodName, departmentFilter, academicYear) {
 
     var ss = getWorkbook_();
     ensureWorkbookReady_(ss);
+    var auth = verifyHodSession_(ss, cleanHod, sessionToken);
+    if (!auth.ok) {
+      return buildValidationError_(
+        'AUTH_REQUIRED',
+        'Please sign in with your HOD Access PIN before downloading the Official Department PDF.',
+        'अधिकृत विभाग पीडीएफ डाउनलोड करण्यापूर्वी कृपया विभागप्रमुख पिनने लॉगिन करा.'
+      );
+    }
+
     var config = readConfigMapDirect_(ss);
     var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
     var targetYear = normalizeSpaces_(academicYear) || defaultYear;
-    var submissions = readRecentSubmissions_(ss, cleanHod, departmentFilter || '', 500);
-    var deptSummaries = collectHodFinalStrengthSummaries_(ss, cleanHod, departmentFilter || '', targetYear, defaultYear);
-    if (submissions.length === 0 && deptSummaries.length === 0) {
-      return {
-        ok: false,
-        messageEn: 'No saved departmental strength or employee submissions found for ' + cleanHod + '.',
-        messageMr: cleanHod + ' यांच्यासाठी कोणतीही जतन केलेली विभाग माहिती किंवा नोंद आढळली नाही.'
-      };
+    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', targetYear, defaultYear, true);
+    if (deptSummaries.length === 0) {
+      return buildValidationError_(
+        'NOT_FINALIZED',
+        'Final Departmental PDF is enabled only after completing all entries and clicking "Final Submit & Lock Department". Once locked, no further editing is possible.',
+        'सर्व माहिती पूर्ण करून "अंतिम सबमिट व लॉक करा" केल्यानंतरच अंतिम विभाग पीडीएफ उपलब्ध होईल.'
+      );
     }
+
+    var lockedDeptMap = {};
+    for (var d = 0; d < deptSummaries.length; d++) {
+      lockedDeptMap[deptSummaries[d].department.toLowerCase()] = true;
+    }
+    var submissions = readRecentSubmissions_(ss, auth.hodName, departmentFilter || '', 500).filter(function(sub) {
+      return Boolean(sub.department && lockedDeptMap[sub.department.toLowerCase()]);
+    });
 
     // Order chronologically (oldest to newest) for official department report pages
     var ordered = submissions.slice().reverse();
     var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
     var generatedOn = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
     var stamp = Utilities.formatDate(new Date(), tz, 'yyyyMMdd_HHmm');
-    var safeHodSlug = cleanHod.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
+    var safeHodSlug = auth.hodName.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
 
-    var html = buildHodDepartmentPdfHtml_(cleanHod, departmentFilter || '', ordered, deptSummaries, targetYear, generatedOn);
+    var html = buildHodDepartmentPdfHtml_(auth.hodName, departmentFilter || '', ordered, deptSummaries, targetYear, generatedOn);
     var pdfBlob = HtmlService.createHtmlOutput(html)
       .getAs('application/pdf')
       .setName('SP_College_Dept_Report_' + safeHodSlug + '_' + stamp + '.pdf');
@@ -2131,13 +2808,14 @@ function exportHodDepartmentPdf(hodName, departmentFilter, academicYear) {
 }
 
 /**
- * Exports all committed submissions strictly for the selected HOD (and optional department)
+ * Exports all committed submissions strictly for the authenticated HOD (and optional department)
  * as a multi-sheet .xlsx workbook.
  *
  * @param {string} hodName
  * @param {string} departmentFilter Optional department filter
+ * @param {string} sessionToken
  */
-function exportAllCommittedExcel(hodName, departmentFilter) {
+function exportAllCommittedExcel(hodName, departmentFilter, sessionToken) {
   try {
     var cleanHod = normalizeSpaces_(hodName);
     if (!cleanHod) {
@@ -2150,9 +2828,17 @@ function exportAllCommittedExcel(hodName, departmentFilter) {
 
     var ss = getWorkbook_();
     ensureWorkbookReady_(ss);
+    var auth = verifyHodSession_(ss, cleanHod, sessionToken);
+    if (!auth.ok) {
+      return buildValidationError_(
+        'AUTH_REQUIRED',
+        'Please sign in with your HOD Access PIN before exporting Excel files.',
+        'एक्सेल फाइल काढण्यापूर्वी कृपया विभागप्रमुख पिनने लॉगिन करा.'
+      );
+    }
 
     var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
-    var hodTarget = cleanHod.toLowerCase();
+    var hodTarget = auth.hodName.toLowerCase();
     var deptTarget = normalizeSpaces_(departmentFilter).toLowerCase();
 
     var subSheet = ss.getSheetByName(SHEET_NAMES.SUBMISSIONS);
@@ -2197,12 +2883,17 @@ function exportAllCommittedExcel(hodName, departmentFilter) {
 
     var config = readConfigMapDirect_(ss);
     var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
-    var deptSummaries = collectHodFinalStrengthSummaries_(ss, cleanHod, departmentFilter || '', defaultYear, defaultYear);
+    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', defaultYear, defaultYear, false);
     var strengthSheetRows = [[
-      'Dept_Code', 'Department', 'Academic_Year', 'FY_Grant', 'FY_NonGrant', 'FY_Total',
+      'Dept_Code', 'Department', 'Academic_Year', 'Lock_Status',
+      'XI_Grant', 'XI_NonGrant', 'XI_Total',
+      'XII_Grant', 'XII_NonGrant', 'XII_Total', 'Junior_Total',
+      'FY_Grant', 'FY_NonGrant', 'FY_Total',
       'SY_Grant', 'SY_NonGrant', 'SY_Total', 'TY_Grant', 'TY_NonGrant', 'TY_Total',
-      'PG1_Grant', 'PG1_NonGrant', 'PG1_Total', 'PG2_Grant', 'PG2_NonGrant', 'PG2_Total',
-      'Total_Grant', 'Total_NonGrant', 'Grand_Total', 'Staff_Available', 'Additional_Staff', 'Total_Staff_Planned', 'Student_Staff_Ratio'
+      'PG1_Grant', 'PG1_NonGrant', 'PG1_Total', 'PG2_Grant', 'PG2_NonGrant', 'PG2_Total', 'Senior_Total',
+      'Total_Grant', 'Total_NonGrant', 'Grand_Total', 'Total_Practical_Batches',
+      'Staff_Available', 'Additional_Staff', 'Total_Staff_Planned',
+      'Senior_Only_Ratio', 'Junior_Plus_Senior_Ratio'
     ]];
     for (var sIdx = 0; sIdx < deptSummaries.length; sIdx++) {
       var sr = deptSummaries[sIdx];
@@ -2211,32 +2902,36 @@ function exportAllCommittedExcel(hodName, departmentFilter) {
         sr.deptCode || getDepartmentCode_(sr.department, ''),
         sr.department,
         sr.academicYear || defaultYear,
+        sr.isLocked ? 'LOCKED' : 'OPEN',
+        ct.XI ? ct.XI.grant : 0, ct.XI ? ct.XI.nonGrant : 0, ct.XI ? ct.XI.total : 0,
+        ct.XII ? ct.XII.grant : 0, ct.XII ? ct.XII.nonGrant : 0, ct.XII ? ct.XII.total : 0, sr.juniorTotal || 0,
         ct.FY ? ct.FY.grant : 0, ct.FY ? ct.FY.nonGrant : 0, ct.FY ? ct.FY.total : 0,
         ct.SY ? ct.SY.grant : 0, ct.SY ? ct.SY.nonGrant : 0, ct.SY ? ct.SY.total : 0,
         ct.TY ? ct.TY.grant : 0, ct.TY ? ct.TY.nonGrant : 0, ct.TY ? ct.TY.total : 0,
         ct.PG1 ? ct.PG1.grant : 0, ct.PG1 ? ct.PG1.nonGrant : 0, ct.PG1 ? ct.PG1.total : 0,
-        ct.PG2 ? ct.PG2.grant : 0, ct.PG2 ? ct.PG2.nonGrant : 0, ct.PG2 ? ct.PG2.total : 0,
-        sr.totalStudentsGrant || 0, sr.totalStudentsNonGrant || 0, sr.totalStudents || 0,
-        sr.staffAvailable || 0, sr.additionalStaffRequired || 0, sr.totalStaffPlanned || 0, sr.staffStudentRatio || 'N/A'
+        ct.PG2 ? ct.PG2.grant : 0, ct.PG2 ? ct.PG2.nonGrant : 0, ct.PG2 ? ct.PG2.total : 0, sr.seniorTotal || 0,
+        sr.totalStudentsGrant || 0, sr.totalStudentsNonGrant || 0, sr.totalStudents || 0, sr.totalPracticalBatches || 0,
+        sr.staffAvailable || 0, sr.additionalStaffRequired || 0, sr.totalStaffPlanned || 0,
+        sr.seniorOnlyRatio || 'N/A', sr.staffStudentRatio || 'N/A'
       ]);
     }
 
     if (filteredSubs.length <= 1 && strengthSheetRows.length <= 1) {
       return {
         ok: false,
-        messageEn: 'No committed submissions found for ' + cleanHod + '.',
-        messageMr: cleanHod + ' यांच्यासाठी कोणतीही जतन केलेली नोंद आढळली नाही.'
+        messageEn: 'No committed submissions found for ' + auth.hodName + '.',
+        messageMr: auth.hodName + ' यांच्यासाठी कोणतीही जतन केलेली नोंद आढळली नाही.'
       };
     }
 
     var stamp = Utilities.formatDate(new Date(), tz, 'yyyyMMdd_HHmm');
-    var safeHodSlug = cleanHod.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
+    var safeHodSlug = auth.hodName.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
     var fileName = 'SP_College_' + safeHodSlug + '_' + stamp + '.xlsx';
     var xlsxBlob = buildXlsxBlob_(
       [
         { name: 'Work_Submissions', rows: filteredSubs, colWidths: [24, 20, 24, 26, 24, 24, 16, 28, 16, 18, 18, 16, 16, 16, 48, 36, 28, 12, 26, 12, 14, 14] },
         { name: 'Activity_Details', rows: filteredDetails, colWidths: [26, 24, 20, 24, 26, 24, 28, 16, 18, 18, 14, 14, 42, 42, 12, 14, 14] },
-        { name: 'Department_Strength', rows: strengthSheetRows, colWidths: [12, 24, 14, 10, 12, 10, 10, 12, 10, 10, 12, 10, 10, 12, 10, 10, 12, 10, 12, 14, 12, 14, 14, 16, 18] }
+        { name: 'Department_Strength', rows: strengthSheetRows, colWidths: [10, 24, 12, 12, 10, 11, 10, 10, 11, 10, 12, 10, 11, 10, 10, 11, 10, 10, 11, 10, 10, 11, 10, 10, 11, 10, 12, 12, 14, 12, 16, 14, 14, 16, 16, 18] }
       ],
       fileName
     );
@@ -2313,29 +3008,49 @@ function findSubmissionById_(ss, submissionId) {
 }
 
 /**
+ * Returns HTML <link> tags loading Noto Sans Devanagari so Marathi Unicode renders cleanly
+ * without glyph mashup in browser printouts and Google Apps Script PDF exports.
+ * @private
+ */
+function getReportPdfHeadLinks_() {
+  return (
+    '<link rel="preconnect" href="https://fonts.googleapis.com"/>' +
+    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>' +
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap"/>'
+  );
+}
+
+/**
  * Shared PDF stylesheet for single-employee and multi-page department PDF reports.
+ * Configures Devanagari font fallbacks, generous line-height, and clean non-overlapping Devanagari text.
  * @private
  */
 function getReportPdfCss_() {
   return (
     '@page{size:A4 portrait;margin:9mm 11mm;}' +
-    'body{font-family:Arial,Helvetica,sans-serif;color:#1f2937;font-size:9.8px;line-height:1.26;margin:0;padding:0;}' +
+    'body{font-family:"Noto Sans Devanagari","Lohit Devanagari","Nirmala UI","Mangal","FreeSans",Arial,Helvetica,sans-serif;color:#1f2937;font-size:9.5px;line-height:1.34;margin:0;padding:0;-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;}' +
+    '.mr-line{display:block;margin-top:2px;font-family:"Noto Sans Devanagari","Lohit Devanagari","Nirmala UI","Mangal","FreeSans",Arial,Helvetica,sans-serif;font-weight:400;font-size:9.3px;line-height:1.48;letter-spacing:0;color:#374151;}' +
     '.page-break{page-break-before:always;break-before:page;}' +
     '.single-page{page-break-inside:avoid;break-inside:avoid;}' +
-    '.hdr{border-bottom:2.5px solid #7A1C24;padding-bottom:5px;margin-bottom:8px;}' +
-    '.hdr h1{margin:1px 0;font-size:13.5px;color:#581118;}' +
-    '.hdr p{margin:1px 0;font-size:9.5px;color:#4b5563;}' +
-    '.meta{width:100%;border-collapse:collapse;margin-bottom:8px;}' +
-    '.meta td{border:1px solid #d1d5db;padding:3.5px 6px;vertical-align:top;font-size:9.4px;}' +
-    '.meta td.lbl{background:#f9ebec;font-weight:bold;width:20%;color:#581118;}' +
-    '.tbl{width:100%;border-collapse:collapse;margin-bottom:8px;}' +
+    '.hdr{border-bottom:2.5px solid #7A1C24;padding-bottom:5px;margin-bottom:7px;}' +
+    '.hdr h1{margin:1px 0;font-size:13.2px;color:#581118;}' +
+    '.hdr p{margin:1px 0;font-size:9.3px;color:#4b5563;}' +
+    '.meta{width:100%;border-collapse:collapse;margin-bottom:7px;}' +
+    '.meta td{border:1px solid #d1d5db;padding:3.2px 6px;vertical-align:top;font-size:9.1px;line-height:1.32;}' +
+    '.meta td.lbl{background:#f9ebec;font-weight:bold;width:21%;color:#581118;}' +
+    '.tbl{width:100%;border-collapse:collapse;margin-bottom:7px;}' +
     '.tbl tr{page-break-inside:avoid;break-inside:avoid;}' +
-    '.tbl th{background:#7A1C24;color:#fff;padding:4.5px 6px;text-align:left;border:1px solid #7A1C24;font-size:9.4px;}' +
-    '.tbl td{border:1px solid #d1d5db;padding:3.5px 6px;vertical-align:top;font-size:9.2px;line-height:1.24;}' +
+    '.tbl th{background:#7A1C24;color:#fff;padding:4px 5.5px;text-align:left;border:1px solid #7A1C24;font-size:9px;line-height:1.25;}' +
+    '.tbl td{border:1px solid #d1d5db;padding:3.2px 5.5px;vertical-align:top;font-size:9px;line-height:1.3;}' +
+    '.tbl tr.subtot td{background:#f3f4f6;font-weight:600;color:#1f2937;}' +
     '.tbl tfoot td{background:#f9ebec;font-weight:bold;color:#581118;}' +
-    '.totals{background:#f8fafc;border:1.5px solid #7A1C24;padding:6px 9px;margin-bottom:8px;font-size:9.6px;}' +
+    '.totals{background:#f8fafc;border:1.5px solid #7A1C24;padding:6px 9px;margin-bottom:7px;font-size:9.4px;line-height:1.36;}' +
+    '.stat-grid{width:100%;border-collapse:collapse;margin-bottom:7px;}' +
+    '.stat-grid td{width:50%;vertical-align:top;padding:0;}' +
+    '.stat-box{border:1px solid #d1d5db;background:#f8fafc;padding:5px 7px;font-size:8.9px;line-height:1.36;}' +
+    '.stat-box h4{margin:0 0 4px;font-size:9.4px;color:#581118;border-bottom:1px solid #e5e7eb;padding-bottom:2px;}' +
     '.sigs{width:100%;margin-top:8px;border-collapse:collapse;page-break-inside:avoid;break-inside:avoid;}' +
-    '.sigs td{width:50%;padding-top:18px;text-align:center;font-size:9.5px;}' +
+    '.sigs td{width:50%;padding-top:18px;text-align:center;font-size:9.3px;}' +
     '.sig-line{border-top:1px solid #374151;width:72%;margin:0 auto 3px;}'
   );
 }
@@ -2352,8 +3067,8 @@ function buildSingleEmployeeReportBodyHtml_(sub) {
       '<tr>' +
       '<td style="text-align:center;">' + (i + 1) + '</td>' +
       '<td>' + escapeHtml_(item.sectionType) + '</td>' +
-      '<td><strong>' + escapeHtml_(item.activityEn) + '</strong><br/>' +
-      '<span style="color:#4b5563;font-size:8.8px;">' + escapeHtml_(item.activityMr) + '</span></td>' +
+      '<td><strong>' + escapeHtml_(item.activityEn) + '</strong>' +
+      '<span class="mr-line">' + escapeHtml_(item.activityMr) + '</span></td>' +
       '<td style="text-align:right;font-weight:bold;white-space:nowrap;">' + Number(item.hours || 0).toFixed(2) + '</td>' +
       '</tr>';
   }
@@ -2395,7 +3110,9 @@ function buildSingleEmployeeReportBodyHtml_(sub) {
  */
 function buildSubmissionReportHtml_(sub) {
   return (
-    '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
+    '<!DOCTYPE html><html><head><meta charset="UTF-8">' +
+    getReportPdfHeadLinks_() +
+    '<style>' +
     getReportPdfCss_() +
     '</style></head><body>' +
     buildSingleEmployeeReportBodyHtml_(sub) +
@@ -2404,9 +3121,11 @@ function buildSubmissionReportHtml_(sub) {
 }
 
 /**
- * Builds multi-page institutional HTML for an HOD's Department PDF report:
- * Page 1 = Summary table of all employees submitted by that HOD/department;
- * Pages 2..N+1 = Individual single-page report for each employee.
+ * Builds multi-page institutional HTML for an HOD's Official Final Department PDF report:
+ *  - Page 1: Consolidated Summary (Student Strength XI..PG2, Junior/Senior subtotals, Batches,
+ *    Consolidated Non-Teaching Staff, Statistical Data & Dual Student:Staff Ratios, Employee Summary)
+ *    signed ONLY by the Department / HOD.
+ *  - Pages 2..N+1: Individual single-page report for each non-teaching employee.
  * @private
  */
 function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, deptSummaries, academicYear, generatedOn) {
@@ -2427,7 +3146,6 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
       '<tr>' +
       '<td style="text-align:center;">' + (i + 1) + '</td>' +
       '<td>' + escapeHtml_(s.submissionId) + '</td>' +
-      '<td>' + escapeHtml_(s.timestamp) + '</td>' +
       '<td>' + escapeHtml_(s.department) + '</td>' +
       '<td><strong>' + escapeHtml_(s.employeeName) + '</strong><br/><span style="color:#4b5563;">Bio: ' + escapeHtml_(s.biometricNo) + '</span></td>' +
       '<td>' + escapeHtml_(s.rawDesignation) + '</td>' +
@@ -2439,63 +3157,109 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
   }
   if (!submissions.length) {
     summaryRowsHtml =
-      '<tr><td colspan="10" style="text-align:center;color:#6b7280;padding:8px;">No employee work distribution submissions recorded yet.</td></tr>';
+      '<tr><td colspan="9" style="text-align:center;color:#6b7280;padding:6px;">No employee work distribution entries applicable (0 non-teaching staff entries).</td></tr>';
   }
 
   var strengthBlocksHtml = '';
   var summaries = deptSummaries || [];
+  var lockStampDisplay = '';
   for (var d = 0; d < summaries.length; d++) {
     var rec = summaries[d];
     if (rec.department) deptSet[rec.department] = true;
-    var classRowsHtml = '';
+    if (rec.lockedTimestamp) lockStampDisplay = rec.lockedTimestamp;
+    var juniorRowsHtml = '';
+    var seniorRowsHtml = '';
+
     for (var lv = 0; lv < CONSOLIDATED_STRENGTH_LEVELS.length; lv++) {
       var lvObj = CONSOLIDATED_STRENGTH_LEVELS[lv];
-      var ct = rec.classTotals && rec.classTotals[lvObj.key] ? rec.classTotals[lvObj.key] : { grant: 0, nonGrant: 0, total: 0 };
-      classRowsHtml +=
+      var ct = rec.classTotals && rec.classTotals[lvObj.key]
+        ? rec.classTotals[lvObj.key]
+        : { grant: 0, nonGrant: 0, total: 0, batchesGrant: 0, batchesNonGrant: 0, batchesTotal: 0 };
+      var batchesCell = rec.hasPracticals
+        ? (ct.batchesTotal + ' (' + ct.batchesGrant + 'G/' + ct.batchesNonGrant + 'NG)')
+        : '—';
+      var rowHtml =
         '<tr>' +
         '<td><strong>' + escapeHtml_(lvObj.labelEn) + '</strong></td>' +
         '<td style="text-align:right;">' + ct.grant + '</td>' +
         '<td style="text-align:right;">' + ct.nonGrant + '</td>' +
         '<td style="text-align:right;font-weight:bold;">' + ct.total + '</td>' +
+        '<td style="text-align:right;">' + batchesCell + '</td>' +
         '</tr>';
+      if (lvObj.tier === 'JUNIOR') juniorRowsHtml += rowHtml;
+      else seniorRowsHtml += rowHtml;
     }
-    var gTotal = rec.totalStudentsGrant || 0;
-    var ngTotal = rec.totalStudentsNonGrant || 0;
-    var allTotal = rec.totalStudents || 0;
+
+    var jSubBatches = rec.hasPracticals
+      ? (Number((rec.classTotals.XI || {}).batchesTotal || 0) + Number((rec.classTotals.XII || {}).batchesTotal || 0))
+      : '—';
+    var sSubBatches = rec.hasPracticals
+      ? (Number(rec.totalPracticalBatches || 0) - Number((rec.classTotals.XI || {}).batchesTotal || 0) - Number((rec.classTotals.XII || {}).batchesTotal || 0))
+      : '—';
+    var allBatchesCell = rec.hasPracticals
+      ? (Number(rec.totalPracticalBatches || 0) + ' (' + Number(rec.totalBatchesGrant || 0) + 'G/' + Number(rec.totalBatchesNonGrant || 0) + 'NG)')
+      : '0 (N/A)';
+
+    var lockBadge = rec.isLocked
+      ? 'FINAL LOCKED' + (rec.lockedTimestamp ? ' (' + escapeHtml_(rec.lockedTimestamp) + ')' : '')
+      : escapeHtml_(rec.status || 'SUBMITTED');
+
     strengthBlocksHtml +=
-      '<div style="margin-bottom:8px;">' +
-      '<p style="margin:0 0 4px;font-weight:bold;color:#581118;font-size:10px;">' +
-      'Consolidated Student Strength &amp; Non-Teaching Staffing — ' + escapeHtml_(rec.department) +
-      ' (' + escapeHtml_(rec.deptCode || getDepartmentCode_(rec.department, '')) + ', AY ' + escapeHtml_(rec.academicYear || academicYear) + ')' +
+      '<div style="margin-bottom:7px;">' +
+      '<p style="margin:0 0 3px;font-weight:bold;color:#581118;font-size:9.6px;">' +
+      '1. Department Student Strength &amp; Number of Practical Batches — ' + escapeHtml_(rec.department) +
+      ' (' + escapeHtml_(rec.deptCode || getDepartmentCode_(rec.department, '')) + ', AY ' + escapeHtml_(rec.academicYear || academicYear) + ') [' + lockBadge + ']' +
       '</p>' +
       '<table class="tbl" style="margin-bottom:5px;">' +
       '<thead><tr>' +
-      '<th>Class</th>' +
-      '<th style="text-align:right;width:22%;">Grant Students</th>' +
-      '<th style="text-align:right;width:22%;">Non-Grant Students</th>' +
-      '<th style="text-align:right;width:22%;">Total Students</th>' +
+      '<th>Class / Level</th>' +
+      '<th style="text-align:right;width:16%;">Grant Students</th>' +
+      '<th style="text-align:right;width:18%;">Non-Grant Students</th>' +
+      '<th style="text-align:right;width:16%;">Total Students</th>' +
+      '<th style="text-align:right;width:22%;">Practical Batches</th>' +
       '</tr></thead>' +
-      '<tbody>' + classRowsHtml + '</tbody>' +
+      '<tbody>' +
+      juniorRowsHtml +
+      '<tr class="subtot"><td>Junior College Subtotal (XI + XII)</td>' +
+      '<td style="text-align:right;">' + Number(rec.juniorGrant || 0) + '</td>' +
+      '<td style="text-align:right;">' + Number(rec.juniorNonGrant || 0) + '</td>' +
+      '<td style="text-align:right;">' + Number(rec.juniorTotal || 0) + '</td>' +
+      '<td style="text-align:right;">' + jSubBatches + '</td></tr>' +
+      seniorRowsHtml +
+      '<tr class="subtot"><td>Senior College Subtotal (FY to PG II)</td>' +
+      '<td style="text-align:right;">' + Number(rec.seniorGrant || 0) + '</td>' +
+      '<td style="text-align:right;">' + Number(rec.seniorNonGrant || 0) + '</td>' +
+      '<td style="text-align:right;">' + Number(rec.seniorTotal || 0) + '</td>' +
+      '<td style="text-align:right;">' + sSubBatches + '</td></tr>' +
+      '</tbody>' +
       '<tfoot><tr>' +
-      '<td>Grand Total</td>' +
-      '<td style="text-align:right;">' + gTotal + '</td>' +
-      '<td style="text-align:right;">' + ngTotal + '</td>' +
-      '<td style="text-align:right;">' + allTotal + '</td>' +
+      '<td>Grand Total (Junior + Senior)</td>' +
+      '<td style="text-align:right;">' + Number(rec.totalStudentsGrant || 0) + '</td>' +
+      '<td style="text-align:right;">' + Number(rec.totalStudentsNonGrant || 0) + '</td>' +
+      '<td style="text-align:right;">' + Number(rec.totalStudents || 0) + '</td>' +
+      '<td style="text-align:right;">' + allBatchesCell + '</td>' +
       '</tr></tfoot>' +
       '</table>' +
-      '<table class="meta" style="margin-bottom:6px;">' +
-      '<tr>' +
-      '<td class="lbl">Consolidated Staff Available</td><td>' + Number(rec.staffAvailable || 0) + '</td>' +
-      '<td class="lbl">Additional Staff Required</td><td>' + Number(rec.additionalStaffRequired || 0) + ' (Planned Total: ' + Number(rec.totalStaffPlanned || 0) + ')</td>' +
-      '</tr>' +
-      '<tr>' +
-      '<td class="lbl">Student : Staff Ratio (Current)</td><td><strong>' + escapeHtml_(rec.staffStudentRatio || 'N/A') + '</strong></td>' +
-      '<td class="lbl">Ratio (With Additional Staff)</td><td><strong>' + escapeHtml_(rec.ratioAfterAdditional || 'N/A') + '</strong>' +
-      (rec.hasPracticals ? ' &nbsp;|&nbsp; Practical Batches: <strong>' + Number(rec.totalPracticalBatches || 0) + '</strong>' : '') +
-      '</td>' +
-      '</tr>' +
-      (rec.remarks ? '<tr><td class="lbl">Department Remarks</td><td colspan="3">' + escapeHtml_(rec.remarks) + '</td></tr>' : '') +
-      '</table>' +
+      '<table class="stat-grid"><tr>' +
+      '<td style="padding-right:4px;"><div class="stat-box">' +
+      '<h4>2. Consolidated Non-Teaching Staff Data</h4>' +
+      '<strong>Staff Currently Available:</strong> ' + Number(rec.staffAvailable || 0) + '<br/>' +
+      '<strong>Additional Staff Required:</strong> ' + Number(rec.additionalStaffRequired || 0) + '<br/>' +
+      '<strong>Total Consolidated Staff (Planned):</strong> ' + Number(rec.totalStaffPlanned || 0) + '<br/>' +
+      '<strong>Work Entries Filed / Total Hrs:</strong> ' + submissions.length + ' entries / ' + totalGrand.toFixed(2) + ' hrs' +
+      '</div></td>' +
+      '<td style="padding-left:4px;"><div class="stat-box">' +
+      '<h4>3. Statistical Data &amp; Student : Staff Ratios</h4>' +
+      '<strong>Senior Only Ratio (FY–PG II):</strong> ' + escapeHtml_(rec.seniorOnlyRatio || 'N/A') +
+      ' &nbsp;|&nbsp; <strong>With Addl.:</strong> ' + escapeHtml_(rec.seniorOnlyRatioAfter || 'N/A') + '<br/>' +
+      '<strong>Jr + Sr Combined Ratio (XI–PG II):</strong> ' + escapeHtml_(rec.staffStudentRatio || 'N/A') +
+      ' &nbsp;|&nbsp; <strong>With Addl.:</strong> ' + escapeHtml_(rec.ratioAfterAdditional || 'N/A') + '<br/>' +
+      '<strong>Total Practical Batches:</strong> ' + Number(rec.totalPracticalBatches || 0) +
+      ' (Grant: ' + Number(rec.totalBatchesGrant || 0) + ', Non-Grant: ' + Number(rec.totalBatchesNonGrant || 0) + ')<br/>' +
+      '<strong>Student Split:</strong> Jr ' + Number(rec.juniorTotal || 0) + ' + Sr ' + Number(rec.seniorTotal || 0) + ' = ' + Number(rec.totalStudents || 0) +
+      '</div></td>' +
+      '</tr></table>' +
+      (rec.remarks ? '<p style="margin:2px 0 4px;font-size:8.9px;color:#374151;"><strong>Department Remarks:</strong> ' + escapeHtml_(rec.remarks) + '</p>' : '') +
       '</div>';
   }
 
@@ -2506,19 +3270,18 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
     '<div class="hdr">' +
     '<p style="color:#93242e;font-weight:bold;">Shikshana Prasaraka Mandali\'s</p>' +
     '<h1>Sir Parashurambhau College, Pune (Empowered Autonomous)</h1>' +
-    '<p>Departmental Student Strength, Consolidated Staffing &amp; Work Distribution Report</p>' +
+    '<p>Official Final Departmental Summary — Student Strength, Batches, Consolidated Non-Teaching Staff &amp; Statistical Report</p>' +
     '</div>' +
     '<table class="meta">' +
     '<tr><td class="lbl">HOD / Authority</td><td>' + escapeHtml_(hodName) + '</td><td class="lbl">Department(s)</td><td>' + escapeHtml_(deptLabel) + '</td></tr>' +
-    '<tr><td class="lbl">Academic Year</td><td>' + escapeHtml_(academicYear || '2026-27') + '</td><td class="lbl">Work Entries / Generated</td><td>' + submissions.length + ' entries &nbsp;|&nbsp; ' + escapeHtml_(generatedOn) + '</td></tr>' +
+    '<tr><td class="lbl">Academic Year</td><td>' + escapeHtml_(academicYear || '2026-27') + '</td><td class="lbl">Submission Status</td><td>FINAL SUBMITTED &amp; LOCKED' + (lockStampDisplay ? ' (' + escapeHtml_(lockStampDisplay) + ')' : '') + ' | Printed: ' + escapeHtml_(generatedOn) + '</td></tr>' +
     '</table>' +
     strengthBlocksHtml +
-    '<p style="margin:4px 0 4px;font-weight:bold;color:#581118;font-size:10px;">Non-Teaching Employee Work Distribution Summary</p>' +
+    '<p style="margin:4px 0 3px;font-weight:bold;color:#581118;font-size:9.6px;">4. Non-Teaching Employee Work Distribution Summary</p>' +
     '<table class="tbl">' +
     '<thead><tr>' +
     '<th style="width:4%;">#</th>' +
     '<th>Submission ID</th>' +
-    '<th>Date/Time</th>' +
     '<th>Department</th>' +
     '<th>Employee (Biometric)</th>' +
     '<th>Designation</th>' +
@@ -2529,7 +3292,7 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
     '</tr></thead>' +
     '<tbody>' + summaryRowsHtml + '</tbody>' +
     '<tfoot><tr>' +
-    '<td colspan="7" style="text-align:right;">DEPARTMENT TOTALS</td>' +
+    '<td colspan="6" style="text-align:right;">DEPARTMENT WORKLOAD TOTALS</td>' +
     '<td style="text-align:right;">' + totalWeekly.toFixed(2) + '</td>' +
     '<td style="text-align:right;">' + totalSessional.toFixed(2) + '</td>' +
     '<td style="text-align:right;">' + totalGrand.toFixed(2) + '</td>' +
@@ -2537,7 +3300,7 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
     '</table>' +
     '<table class="sigs"><tr>' +
     '<td></td>' +
-    '<td><div class="sig-line"></div>HOD / Authority Signature<br/>(' + escapeHtml_(hodName) + ')</td>' +
+    '<td><div class="sig-line"></div><strong>Signature of HOD / Department Head</strong><br/>' + escapeHtml_(hodName) + '<br/><span style="font-size:8.4px;color:#4b5563;">Department: ' + escapeHtml_(deptLabel) + '</span></td>' +
     '</tr></table>' +
     '</div>';
 
@@ -2547,7 +3310,9 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
   }
 
   return (
-    '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
+    '<!DOCTYPE html><html><head><meta charset="UTF-8">' +
+    getReportPdfHeadLinks_() +
+    '<style>' +
     getReportPdfCss_() +
     '</style></head><body>' +
     page1Html +

@@ -270,14 +270,10 @@ function ensureHodMapSheet_(ss, forceReset) {
       seedById[seedRows[s][0]] = seedRows[s];
     }
     var removedIds = {
-      'HOD-005': true,
-      'HOD-007': true,
       'HOD-008': true,
       'HOD-009': true,
       'HOD-010': true,
-      'HOD-011': true,
-      'HOD-038': true,
-      'HOD-039': true
+      'HOD-011': true
     };
     var existing = sheet.getDataRange().getValues();
     var seenIds = {};
@@ -640,7 +636,9 @@ function getHodSeedData_() {
     ['HOD-002', '1', 'Dr. Ramdas Kolekar', 'Vice Principal, Arts Faculty & HOD', 'Political Science', 'राज्यशास्त्र', 'Political Science,Pol. Sci', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-003', '1', 'Dr. Ramdas Kolekar', 'Vice Principal, Arts Faculty & HOD', 'History', 'इतिहास', 'History', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-004', '1', 'Dr. Ramdas Kolekar', 'Vice Principal, Arts Faculty & HOD', 'German', 'जर्मन', 'German', 'Vice Principal & HOD', 'TRUE'],
+    ['HOD-005', '1', 'Dr. Ramdas Kolekar', 'Vice Principal, Arts Faculty & HOD', 'Vice Principal Arts office', 'उपप्राचार्य कार्यालय (कला)', 'Vice Principal Arts office', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-006', '2', 'Prof. Dr. Pravin Mhaske', 'Vice Principal, Science Faculty & HOD', 'Electronics', 'इलेक्ट्रॉनिक्स', 'Electronics', 'Vice Principal & HOD', 'TRUE'],
+    ['HOD-007', '2', 'Prof. Dr. Pravin Mhaske', 'Vice Principal, Science Faculty & HOD', 'Vice Principal Science office', 'उपप्राचार्य कार्यालय (विज्ञान)', 'Vice Principal Science office', 'Vice Principal & HOD', 'TRUE'],
     ['HOD-012', '7', 'Prof. Dr. Nitin Pagar', 'C.O.E', 'Examination', 'परीक्षा विभाग', 'Examination', 'Examination', 'TRUE'],
 
     // Department HODs (Updated HOD PDF Pages 1-2, Sr. No 1-23)
@@ -672,8 +670,10 @@ function getHodSeedData_() {
     ['HOD-035', 'SEC-1', 'Section Head - Administration', 'Administrative Authority', 'Administration', 'प्रशासन', 'Administration,Administration Office', 'Administration', 'TRUE'],
     ['HOD-036', 'SEC-2', 'Section Head - Accounts', 'Accounts Authority', 'Accounts', 'लेखा विभाग', 'Accounts', 'Administration', 'TRUE'],
     ['HOD-037', 'SEC-3', 'Section Head - Library', 'Librarian / Library Authority', 'Library', 'ग्रंथालय', 'Library', 'Library', 'TRUE'],
-    ['HOD-040', 'SEC-4', 'Section Head - Vocational', 'Vocational Coordinator', 'Vocational', 'व्यावसायिक अभ्यासक्रम विभाग', 'Vocational', 'Academic Section', 'TRUE'],
-    ['HOD-041', 'SEC-5', 'Section Head - Civil Service', 'Civil Service Coordinator', 'Civil Service', 'नागरी सेवा विभाग', 'Civil Service', 'Academic Section', 'TRUE']
+    ['HOD-038', 'SEC-4', 'Section Head - Principal Office', 'Principal Office Authority', 'Principal Office', 'प्राचार्य कार्यालय', 'Principal Office', 'Administration', 'TRUE'],
+    ['HOD-039', 'SEC-5', 'Section Head - Vice Principal Jr. College', 'Vice Principal (Jr. College)', 'Vice Principal Jr College office', 'उपप्राचार्य कार्यालय (कनिष्ठ महाविद्यालय)', 'Vice Principal Jr College office', 'Vice Principal', 'TRUE'],
+    ['HOD-040', 'SEC-6', 'Section Head - Vocational', 'Vocational Coordinator', 'Vocational', 'व्यावसायिक अभ्यासक्रम विभाग', 'Vocational', 'Academic Section', 'TRUE'],
+    ['HOD-041', 'SEC-7', 'Section Head - Civil Service', 'Civil Service Coordinator', 'Civil Service', 'नागरी सेवा विभाग', 'Civil Service', 'Academic Section', 'TRUE']
   ];
 }
 
