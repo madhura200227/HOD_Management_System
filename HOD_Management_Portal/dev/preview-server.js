@@ -78,7 +78,19 @@ function renderIndex() {
   return html.replace('<body>', '<body>' + PREVIEW_RIBBON);
 }
 
-const ALLOWED_RPC = ['getInitialAppData', 'getRecentSubmissions', 'submitWorkDistribution', 'saveDepartmentStrength', 'exportSubmissionPdf', 'exportHodDepartmentPdf'];
+const ALLOWED_RPC = [
+  'getInitialAppData',
+  'getRecentSubmissions',
+  'getDepartmentTrackingData',
+  'getDepartmentPrintData',
+  'saveDepartmentStrength',
+  'saveDepartmentDraft',
+  'submitWorkDistribution',
+  'exportSubmissionPdf',
+  'exportHodDepartmentPdf',
+  'exportSubmissionExcel',
+  'exportAllCommittedExcel'
+];
 
 http.createServer((req, res) => {
   if (req.method === 'GET' && (req.url === '/' || req.url.startsWith('/?'))) {

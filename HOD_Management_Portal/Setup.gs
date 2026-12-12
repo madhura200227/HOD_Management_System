@@ -9,26 +9,48 @@
  *  - Work_Activities (seeded from Work Distribution PDF for the 6 categories)
  *  - Work_Submissions (append-only master log)
  *  - Submission_Activity_Details (append-only per-activity hours log)
- *  - Department_Strength (append-only; one-time student strength & staffing per department,
- *    latest row per department is the current one)
+ *  - Department_Strength (append-only; student strength, drafts & consolidated staffing per department)
+ *  - Department_Master_Summary (executive 1-row-per-department sheet with class totals & ratios)
  */
 
 /**
- * Class levels for the one-time Department Student Strength step.
- * Jr. College (XI, XII), UG (FY, SY, TY), PG (Part I, Part II).
+ * Primary class levels shown in the consolidated HOD student strength table and Final PDF.
+ */
+var CONSOLIDATED_STRENGTH_LEVELS = [
+  { key: 'FY', group: 'UG', labelEn: 'FY', labelMr: 'प्रथम वर्ष (FY)' },
+  { key: 'SY', group: 'UG', labelEn: 'SY', labelMr: 'द्वितीय वर्ष (SY)' },
+  { key: 'TY', group: 'UG', labelEn: 'TY', labelMr: 'तृतीय वर्ष (TY)' },
+  { key: 'PG1', group: 'PG', labelEn: 'PG Part I', labelMr: 'पदव्युत्तर भाग १ (PG Part I)' },
+  { key: 'PG2', group: 'PG', labelEn: 'PG Part II', labelMr: 'पदव्युत्तर भाग २ (PG Part II)' }
+];
+
+/**
+ * Full column level list stored in Department_Strength (preserves legacy XI/XII columns cleanly).
  */
 var STRENGTH_LEVELS = [
   { key: 'XI', group: 'JR', labelEn: 'XI (11th Std)', labelMr: 'इयत्ता ११ वी' },
   { key: 'XII', group: 'JR', labelEn: 'XII (12th Std)', labelMr: 'इयत्ता १२ वी' },
-  { key: 'FY', group: 'UG', labelEn: 'F.Y. (First Year)', labelMr: 'प्रथम वर्ष (F.Y.)' },
-  { key: 'SY', group: 'UG', labelEn: 'S.Y. (Second Year)', labelMr: 'द्वितीय वर्ष (S.Y.)' },
-  { key: 'TY', group: 'UG', labelEn: 'T.Y. (Third Year)', labelMr: 'तृतीय वर्ष (T.Y.)' },
-  { key: 'PG1', group: 'PG', labelEn: 'PG Part I (M.A./M.Sc./M.Com. I)', labelMr: 'पदव्युत्तर भाग १' },
-  { key: 'PG2', group: 'PG', labelEn: 'PG Part II (M.A./M.Sc./M.Com. II)', labelMr: 'पदव्युत्तर भाग २' }
+  { key: 'FY', group: 'UG', labelEn: 'FY', labelMr: 'प्रथम वर्ष (FY)' },
+  { key: 'SY', group: 'UG', labelEn: 'SY', labelMr: 'द्वितीय वर्ष (SY)' },
+  { key: 'TY', group: 'UG', labelEn: 'TY', labelMr: 'तृतीय वर्ष (TY)' },
+  { key: 'PG1', group: 'PG', labelEn: 'PG Part I', labelMr: 'पदव्युत्तर भाग १ (PG Part I)' },
+  { key: 'PG2', group: 'PG', labelEn: 'PG Part II', labelMr: 'पदव्युत्तर भाग २ (PG Part II)' }
 ];
 var STRENGTH_FUNDING = [
   { key: 'GRANT', colPart: 'Grant' },
   { key: 'NONGRANT', colPart: 'NonGrant' }
+];
+var DEPT_STRENGTH_EXTRA_HEADERS = [
+  'Academic_Year',
+  'Department_Code',
+  'FY_Total',
+  'SY_Total',
+  'TY_Total',
+  'PG1_Total',
+  'PG2_Total',
+  'Total_Staff_Planned',
+  'Record_Type',
+  'Work_Draft_JSON'
 ];
 
 /**
@@ -56,7 +78,7 @@ function getDepartmentStrengthHeaders_() {
     'Submitted_By_User',
     'Status',
     'Strength_JSON'
-  ]);
+  ], DEPT_STRENGTH_EXTRA_HEADERS);
 }
 
 var SHEET_NAMES = {
@@ -67,6 +89,7 @@ var SHEET_NAMES = {
   SUBMISSIONS: 'Work_Submissions',
   SUBMISSION_DETAILS: 'Submission_Activity_Details',
   DEPT_STRENGTH: 'Department_Strength',
+  DEPT_SUMMARY: 'Department_Master_Summary',
   DEFAULT_SOURCE_RESPONSES: 'Form responses 1'
 };
 
@@ -136,9 +159,13 @@ function setupSpreadsheet() {
   ensureSubmissionsSheet_(ss);
   ensureSubmissionDetailsSheet_(ss);
   ensureDepartmentStrengthSheet_(ss);
+  ensureDepartmentSummarySheet_(ss);
 
   if (empSheet.getLastRow() <= 1) {
     syncEmployeesFromFormResponses_(ss);
+  }
+  if (typeof syncDepartmentSummarySheet_ === 'function') {
+    syncDepartmentSummarySheet_(ss);
   }
 
   invalidateAppCache();
@@ -160,7 +187,8 @@ function ensureWorkbookReady_(ss) {
     SHEET_NAMES.WORK_ACTIVITIES,
     SHEET_NAMES.SUBMISSIONS,
     SHEET_NAMES.SUBMISSION_DETAILS,
-    SHEET_NAMES.DEPT_STRENGTH
+    SHEET_NAMES.DEPT_STRENGTH,
+    SHEET_NAMES.DEPT_SUMMARY
   ];
   var missing = required.some(function(name) {
     return !ss.getSheetByName(name);
@@ -213,6 +241,8 @@ function ensureConfigSheet_(ss) {
     ['ALLOW_ZERO_ACTIVITY_HOURS', 'TRUE', 'Allow 0 hours on individual activities as long as total meets MIN_TOTAL_HOURS'],
     ['DUPLICATE_CHECK_MODE', 'PER_PERIOD', 'PER_PERIOD prevents duplicate submission for same Biometric + Department + Work Period; NONE disables'],
     ['DEFAULT_WORK_PERIOD', 'Weekly / Regular Cycle', 'Default internal work period label'],
+    ['DEFAULT_ACADEMIC_YEAR', '2026-27', 'Default academic year for departmental strength & tracking'],
+    ['ACADEMIC_YEAR_OPTIONS', '2025-26,2026-27,2027-28', 'Comma-separated academic years selectable in HOD dashboard'],
     ['RECENT_SUBMISSIONS_LIMIT', '25', 'Number of recent submissions shown in the history drawer']
   ];
 
@@ -442,31 +472,78 @@ function ensureSubmissionDetailsSheet_(ss) {
  * @private
  */
 function ensureDepartmentStrengthSheet_(ss) {
-  return getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.DEPT_STRENGTH, getDepartmentStrengthHeaders_(), '#2E5E3A');
+  var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.DEPT_STRENGTH, getDepartmentStrengthHeaders_(), '#2E5E3A');
+  ensureTrailingHeaders_(sheet, DEPT_STRENGTH_EXTRA_HEADERS, 61, '#2E5E3A');
+  return sheet;
 }
 
 /**
- * Safely appends missing trailing columns to existing submission sheets without shifting old rows.
+ * Ensures Department_Master_Summary (executive formatted 1-row-per-department overview) exists.
+ * @private
+ */
+function ensureDepartmentSummarySheet_(ss) {
+  var headers = [
+    'Dept_Code',
+    'Department',
+    'HOD_Name',
+    'Academic_Year',
+    'Submission_Status',
+    'Last_Updated',
+    'FY_Grant',
+    'FY_NonGrant',
+    'FY_Total',
+    'SY_Grant',
+    'SY_NonGrant',
+    'SY_Total',
+    'TY_Grant',
+    'TY_NonGrant',
+    'TY_Total',
+    'PG_Part_I_Grant',
+    'PG_Part_I_NonGrant',
+    'PG_Part_I_Total',
+    'PG_Part_II_Grant',
+    'PG_Part_II_NonGrant',
+    'PG_Part_II_Total',
+    'Total_Grant_Students',
+    'Total_NonGrant_Students',
+    'Department_Grand_Total',
+    'Has_Practicals',
+    'Total_Practical_Batches',
+    'Staff_Available',
+    'Additional_Staff_Required',
+    'Total_Consolidated_Staff',
+    'Student_Staff_Ratio',
+    'Ratio_With_Additional_Staff',
+    'Work_Submissions_Count',
+    'Total_Assigned_Hours'
+  ];
+  return getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.DEPT_SUMMARY, headers, '#5B161C');
+}
+
+/**
+ * Safely appends missing trailing columns to existing sheets without shifting old rows.
  * @private
  */
 function ensureTrailingHeaders_(sheet, extraHeaders, baseColCount, headerBg) {
   var lastCol = sheet.getLastColumn();
-  if (lastCol >= baseColCount + extraHeaders.length) return;
-  var row1 = sheet.getRange(1, 1, 1, Math.max(lastCol, baseColCount)).getValues()[0];
+  var row1 = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0] : [];
   var existingSet = {};
   for (var i = 0; i < row1.length; i++) {
-    existingSet[normalizeSpaces_(row1[i])] = true;
+    var colName = normalizeSpaces_(row1[i]);
+    if (colName) existingSet[colName] = true;
   }
-  var nextCol = baseColCount + 1;
+  var nextCol = Math.max(lastCol, baseColCount || 0) + 1;
   for (var e = 0; e < extraHeaders.length; e++) {
     if (!existingSet[extraHeaders[e]]) {
       sheet.getRange(1, nextCol, 1, 1)
         .setValue(extraHeaders[e])
         .setFontWeight('bold')
         .setBackground(headerBg || '#1E3A5F')
-        .setFontColor('#FFFFFF');
+        .setFontColor('#FFFFFF')
+        .setWrap(true)
+        .setVerticalAlignment('middle');
+      nextCol++;
     }
-    nextCol++;
   }
 }
 

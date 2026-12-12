@@ -99,17 +99,25 @@ function getInitialAppData() {
     ensureWorkbookReady_(ss);
 
     var masterData = getCachedMasterData_(ss);
+    var defaultYear = normalizeSpaces_(masterData.config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
+    var yearOptions = parseAcademicYearOptions_(masterData.config.ACADEMIC_YEAR_OPTIONS, defaultYear);
+    var strengthState = readDepartmentStrengthState_(ss, defaultYear);
+    var tracking = buildDepartmentTrackingList_(ss, masterData, strengthState, defaultYear);
 
     return {
       ok: true,
       data: {
         config: masterData.config,
+        academicYears: yearOptions,
+        defaultAcademicYear: defaultYear,
         hodMappings: masterData.hodMappings,
         employees: masterData.employees,
         activitiesByCategory: masterData.activitiesByCategory,
         supportedCategories: SUPPORTED_WORK_CATEGORIES,
-        strengthLevels: STRENGTH_LEVELS,
-        departmentStrengths: readLatestDepartmentStrengths_(ss),
+        strengthLevels: CONSOLIDATED_STRENGTH_LEVELS,
+        departmentStrengths: sanitizeStrengthMapForClient_(strengthState.effectiveByKey),
+        departmentDrafts: sanitizeDraftMapForClient_(strengthState.draftByKey),
+        departmentTracking: tracking,
         recentSubmissions: [],
         currentUserEmail: getSafeActiveUserEmail_()
       }
@@ -252,13 +260,16 @@ function submitWorkDistribution(payload) {
       );
     }
 
-    // 1b. One-time Department Student Strength must be saved before employee work entries
-    var savedStrengths = readLatestDepartmentStrengths_(ss);
-    if (!savedStrengths[hodMatch.department.toLowerCase()]) {
+    // 1b. Finalized Department Student Strength must be saved before employee work entries
+    var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
+    var academicYear = normalizeSpaces_(payload.academicYear) || defaultYear;
+    var strengthState = readDepartmentStrengthState_(ss, defaultYear);
+    var strengthKey = buildDeptYearKey_(hodMatch.department, academicYear);
+    if (!strengthState.finalByKey[strengthKey]) {
       return buildValidationError_(
         'DEPT_STRENGTH_REQUIRED',
-        'Please save the Department Student Strength & Staffing (Step 2) for ' + hodMatch.department + ' first.',
-        'कृपया प्रथम ' + hodMatch.department + ' विभागाची विद्यार्थी संख्या व कर्मचारी माहिती (टप्पा २) जतन करा.'
+        'Please save & finalize the Department Student Strength & Staffing (Step 2) for ' + hodMatch.department + ' (' + academicYear + ') first.',
+        'कृपया प्रथम ' + hodMatch.department + ' (' + academicYear + ') विभागाची विद्यार्थी संख्या व कर्मचारी माहिती (टप्पा २) अंतिम जतन करा.'
       );
     }
 
@@ -511,7 +522,10 @@ function submitWorkDistribution(payload) {
       detailSheet.getRange(nextDetailRow, 1, detailRows.length, detailRows[0].length).setValues(detailRows);
     }
 
+    // Clear pending employee work-entry draft while preserving finalized Department_Strength, then refresh summary
+    syncDepartmentSummarySheet_(ss);
     var updatedRecent = readRecentSubmissions_(ss, hodMatch.hodName, '', 500);
+    var updatedTracking = buildDepartmentTrackingList_(ss, { hodMappings: hodMappings, config: config }, readDepartmentStrengthState_(ss, defaultYear), academicYear);
 
     return {
       ok: true,
@@ -534,6 +548,7 @@ function submitWorkDistribution(payload) {
         breakdown: validatedBreakdown
       },
       recentSubmissions: updatedRecent,
+      departmentTracking: updatedTracking,
       messageEn: 'Work distribution saved successfully (ID: ' + submissionId + ').',
       messageMr: 'कार्य वाटप नोंद यशस्वीरित्या जतन करण्यात आली (नोंद क्र.: ' + submissionId + ').'
     };
@@ -555,9 +570,10 @@ function submitWorkDistribution(payload) {
 }
 
 /* ============================================================================
- * ONE-TIME DEPARTMENT STUDENT STRENGTH & STAFFING
- * Asked the first time an HOD works on a department. Stored append-only in
- * Department_Strength; the latest active row per department is the current one.
+ * CONSOLIDATED DEPARTMENT STUDENT STRENGTH, STAFFING & DRAFT TRACKING
+ * Supports simultaneous Grant & Non-Grant entry for FY, SY, TY, PG Part I, PG Part II,
+ * consolidated Non-Teaching Staff, autosave/drafts, and executive summary sync.
+ * Student-Staff Ratio is stored in Sheets & rendered in Final PDF only (never in UI form/draft).
  * ========================================================================== */
 
 var STRENGTH_LIMITS = {
@@ -567,15 +583,157 @@ var STRENGTH_LIMITS = {
   MAX_STAFF: 1000
 };
 
+var DEPT_SHORT_CODES = {
+  'marathi': 'MAR',
+  'political science': 'POL',
+  'history': 'HIS',
+  'german': 'GER',
+  'electronics': 'ELE',
+  'examination': 'EXM',
+  'sociology': 'SOC',
+  'hindi': 'HIN',
+  'economics': 'ECO',
+  'sanskrit': 'SAN',
+  'psychology': 'PSY',
+  'english': 'ENG',
+  'physical education': 'PED',
+  'philosophy': 'PHI',
+  'zoology': 'ZOO',
+  'chemistry': 'CHE',
+  'geography': 'GEO',
+  'mathematics': 'MAT',
+  'physics': 'PHY',
+  'botany': 'BOT',
+  'statistics': 'STA',
+  'business economics and banking': 'BEB',
+  'commerce': 'COM',
+  'computer science': 'CSC',
+  'b.b.a': 'BBA',
+  'biotechnology': 'BIO',
+  'microbiology': 'MIC',
+  'girls hostel': 'GHO',
+  'boys hostel': 'BHO',
+  'administration': 'ADM',
+  'accounts': 'ACC',
+  'library': 'LIB',
+  'vocational': 'VOC',
+  'civil service': 'CIV'
+};
+
+function getDepartmentCode_(department, mappingId) {
+  var key = normalizeSpaces_(department).toLowerCase();
+  if (DEPT_SHORT_CODES[key]) return DEPT_SHORT_CODES[key];
+  var clean = normalizeSpaces_(department).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4);
+  return clean || normalizeSpaces_(mappingId) || 'DEP';
+}
+
+function buildDeptYearKey_(department, academicYear) {
+  return normalizeSpaces_(department).toLowerCase() + '||' + (normalizeSpaces_(academicYear) || '2026-27').toLowerCase();
+}
+
+function parseAcademicYearOptions_(raw, defaultYear) {
+  var list = String(raw || '')
+    .split(',')
+    .map(function(s) { return normalizeSpaces_(s); })
+    .filter(Boolean);
+  if (list.indexOf(defaultYear) === -1) list.unshift(defaultYear);
+  return list;
+}
+
 /**
- * Validates and saves (or updates) a department's student strength and staffing.
- *
- * Payload: { hodName, department, hasPracticals, levels: { XI: { GRANT: {students, batches, batchStrength},
- *            NONGRANT: {...} }, ... }, staffAvailable, additionalStaffRequired, remarks, language }
+ * Validates and saves (or updates) finalized consolidated department student strength & staffing.
  *
  * @param {Object} payload
  */
 function saveDepartmentStrength(payload) {
+  return persistDepartmentStrengthOrDraft_(payload, false);
+}
+
+/**
+ * Saves an autosaved / partial draft for a department (Step 2 strength + optional employee work draft).
+ * Drafts never overwrite finalized submissions and remain searchable in the HOD Dashboard.
+ *
+ * @param {Object} payload
+ */
+function saveDepartmentDraft(payload) {
+  return persistDepartmentStrengthOrDraft_(payload, true);
+}
+
+/**
+ * Returns live departmental tracking dashboard items for a given Academic Year (or 'ALL').
+ * Excludes Student-Staff Ratio from dashboard payloads cleanly.
+ *
+ * @param {string} academicYearFilter
+ */
+function getDepartmentTrackingData(academicYearFilter) {
+  try {
+    var ss = getWorkbook_();
+    ensureWorkbookReady_(ss);
+    var masterData = getCachedMasterData_(ss);
+    var defaultYear = normalizeSpaces_(masterData.config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
+    var state = readDepartmentStrengthState_(ss, defaultYear);
+    var targetYear = normalizeSpaces_(academicYearFilter) || defaultYear;
+    var tracking = buildDepartmentTrackingList_(ss, masterData, state, targetYear);
+    return {
+      ok: true,
+      departmentStrengths: sanitizeStrengthMapForClient_(state.effectiveByKey),
+      departmentDrafts: sanitizeDraftMapForClient_(state.draftByKey),
+      departmentTracking: tracking
+    };
+  } catch (err) {
+    Logger.log('getDepartmentTrackingData error: ' + err.stack);
+    return { ok: false, messageEn: err.message, messageMr: err.message };
+  }
+}
+
+/**
+ * Returns authoritative print data (submissions + finalized strength with calculated ratio)
+ * exclusively when generating the final departmental PDF report for printing.
+ *
+ * @param {string} hodName
+ * @param {string} departmentFilter
+ * @param {string} academicYearFilter
+ */
+function getDepartmentPrintData(hodName, departmentFilter, academicYearFilter) {
+  try {
+    var cleanHod = normalizeSpaces_(hodName);
+    if (!cleanHod) {
+      return { ok: false, messageEn: 'Select an HOD first.', messageMr: 'कृपया प्रथम विभागप्रमुख निवडा.' };
+    }
+    var ss = getWorkbook_();
+    ensureWorkbookReady_(ss);
+    var config = readConfigMapDirect_(ss);
+    var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
+    var targetYear = normalizeSpaces_(academicYearFilter) || defaultYear;
+    var submissions = readRecentSubmissions_(ss, cleanHod, departmentFilter || '', 500).slice().reverse();
+    var deptSummaries = collectHodFinalStrengthSummaries_(ss, cleanHod, departmentFilter || '', targetYear, defaultYear);
+
+    if (submissions.length === 0 && deptSummaries.length === 0) {
+      return {
+        ok: false,
+        messageEn: 'No saved departmental strength or employee submissions found for ' + cleanHod + '.',
+        messageMr: cleanHod + ' यांच्यासाठी कोणतीही जतन केलेली विभाग माहिती किंवा कर्मचारी नोंद आढळली नाही.'
+      };
+    }
+
+    return {
+      ok: true,
+      hodName: cleanHod,
+      departmentFilter: departmentFilter || '',
+      academicYear: targetYear,
+      deptSummaries: deptSummaries,
+      submissions: submissions
+    };
+  } catch (err) {
+    return { ok: false, messageEn: err.message, messageMr: err.message };
+  }
+}
+
+/**
+ * Core persistence engine for finalized strength records and partial/autosave drafts.
+ * @private
+ */
+function persistDepartmentStrengthOrDraft_(payload, isDraft) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -595,10 +753,12 @@ function saveDepartmentStrength(payload) {
 
     var ss = getWorkbook_();
     ensureWorkbookReady_(ss);
+    var config = readConfigMapDirect_(ss);
+    var hodMappings = readHodMappingsDirect_(ss);
 
     var hodName = normalizeSpaces_(payload.hodName);
     var department = normalizeSpaces_(payload.department);
-    var hodMatch = hodName && department ? findHodMapping_(readHodMappingsDirect_(ss), hodName, department) : null;
+    var hodMatch = hodName && department ? findHodMapping_(hodMappings, hodName, department) : null;
     if (!hodMatch) {
       return buildValidationError_(
         'INVALID_HOD_DEPARTMENT',
@@ -608,63 +768,86 @@ function saveDepartmentStrength(payload) {
       );
     }
 
+    var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
+    var academicYear = normalizeSpaces_(payload.academicYear) || defaultYear;
+    var deptCode = hodMatch.deptCode || getDepartmentCode_(hodMatch.department, hodMatch.mappingId);
     var hasPracticals = payload.hasPracticals === true;
-    // A department is either Grant or Non-Grant; only that division's figures are stored.
-    var fundingType = payload.fundingType === 'GRANT' || payload.fundingType === 'NONGRANT' ? payload.fundingType : '';
     var levelsIn = payload.levels && typeof payload.levels === 'object' ? payload.levels : {};
     var fieldErrors = {};
-    if (!fundingType) {
-      fieldErrors['str-fundingType'] = 'Select Grant or Non-Grant / अनुदानित किंवा विनाअनुदानित निवडा.';
-    }
     var levelsOut = {};
+    var classTotals = {};
     var totals = { grant: 0, nonGrant: 0, batches: 0 };
 
     for (var l = 0; l < STRENGTH_LEVELS.length; l++) {
       var lvKey = STRENGTH_LEVELS[l].key;
       levelsOut[lvKey] = {};
+      var rowGrant = 0;
+      var rowNonGrant = 0;
+
       for (var f = 0; f < STRENGTH_FUNDING.length; f++) {
         var fKey = STRENGTH_FUNDING[f].key;
-        var cell = fKey === fundingType && levelsIn[lvKey] && levelsIn[lvKey][fKey] ? levelsIn[lvKey][fKey] : {};
+        var cell = levelsIn[lvKey] && levelsIn[lvKey][fKey] ? levelsIn[lvKey][fKey] : {};
         var base = 'str-' + lvKey + '-' + fKey + '-';
 
         var students = parseCount_(cell.students, STRENGTH_LIMITS.MAX_STUDENTS);
         var batches = hasPracticals ? parseCount_(cell.batches, STRENGTH_LIMITS.MAX_BATCHES) : 0;
         var batchStrength = hasPracticals ? parseCount_(cell.batchStrength, STRENGTH_LIMITS.MAX_BATCH_STRENGTH) : 0;
 
-        if (students === null) fieldErrors[base + 'students'] = countErrorText_(STRENGTH_LIMITS.MAX_STUDENTS);
-        if (batches === null) fieldErrors[base + 'batches'] = countErrorText_(STRENGTH_LIMITS.MAX_BATCHES);
-        if (batchStrength === null) fieldErrors[base + 'batchStrength'] = countErrorText_(STRENGTH_LIMITS.MAX_BATCH_STRENGTH);
-        if (batches !== null && batchStrength !== null) {
-          if (batches > 0 && batchStrength === 0) {
-            fieldErrors[base + 'batchStrength'] = 'Enter students per batch / प्रति बॅच विद्यार्थी संख्या भरा.';
-          } else if (batchStrength > 0 && batches === 0) {
-            fieldErrors[base + 'batches'] = 'Enter number of batches / बॅचेसची संख्या भरा.';
+        if (!isDraft) {
+          if (students === null) fieldErrors[base + 'students'] = countErrorText_(STRENGTH_LIMITS.MAX_STUDENTS);
+          if (batches === null) fieldErrors[base + 'batches'] = countErrorText_(STRENGTH_LIMITS.MAX_BATCHES);
+          if (batchStrength === null) fieldErrors[base + 'batchStrength'] = countErrorText_(STRENGTH_LIMITS.MAX_BATCH_STRENGTH);
+          if (batches !== null && batchStrength !== null) {
+            if (batches > 0 && batchStrength === 0) {
+              fieldErrors[base + 'batchStrength'] = 'Enter students per batch / प्रति बॅच विद्यार्थी संख्या भरा.';
+            } else if (batchStrength > 0 && batches === 0) {
+              fieldErrors[base + 'batches'] = 'Enter number of batches / बॅचेसची संख्या भरा.';
+            }
           }
         }
 
+        var safeStudents = students === null ? 0 : students;
+        var safeBatches = batches === null ? 0 : batches;
+        var safeBatchStr = batchStrength === null ? 0 : batchStrength;
+
         levelsOut[lvKey][fKey] = {
-          students: students || 0,
-          batches: batches || 0,
-          batchStrength: batchStrength || 0
+          students: safeStudents,
+          batches: safeBatches,
+          batchStrength: safeBatchStr
         };
-        if (fKey === 'GRANT') totals.grant += students || 0;
-        else totals.nonGrant += students || 0;
-        totals.batches += batches || 0;
+        if (fKey === 'GRANT') {
+          rowGrant = safeStudents;
+          totals.grant += safeStudents;
+        } else {
+          rowNonGrant = safeStudents;
+          totals.nonGrant += safeStudents;
+        }
+        totals.batches += safeBatches;
+      }
+      classTotals[lvKey] = {
+        grant: rowGrant,
+        nonGrant: rowNonGrant,
+        total: rowGrant + rowNonGrant
+      };
+    }
+
+    var rawStaffAvail = normalizeSpaces_(payload.staffAvailable);
+    var rawAdditionalStaff = normalizeSpaces_(payload.additionalStaffRequired);
+    var staffAvailable = parseCount_(rawStaffAvail, STRENGTH_LIMITS.MAX_STAFF);
+    var additionalStaff = parseCount_(rawAdditionalStaff, STRENGTH_LIMITS.MAX_STAFF);
+
+    if (!isDraft) {
+      if (staffAvailable === null) fieldErrors['str-staffAvailable'] = countErrorText_(STRENGTH_LIMITS.MAX_STAFF);
+      if (additionalStaff === null) fieldErrors['str-additionalStaff'] = countErrorText_(STRENGTH_LIMITS.MAX_STAFF);
+      if (rawStaffAvail === '') {
+        fieldErrors['str-staffAvailable'] = 'Required / आवश्यक.';
+      }
+      if (rawAdditionalStaff === '') {
+        fieldErrors['str-additionalStaff'] = 'Required (enter 0 if none) / आवश्यक (नसल्यास ० भरा).';
       }
     }
 
-    var staffAvailable = parseCount_(payload.staffAvailable, STRENGTH_LIMITS.MAX_STAFF);
-    var additionalStaff = parseCount_(payload.additionalStaffRequired, STRENGTH_LIMITS.MAX_STAFF);
-    if (staffAvailable === null) fieldErrors['str-staffAvailable'] = countErrorText_(STRENGTH_LIMITS.MAX_STAFF);
-    if (additionalStaff === null) fieldErrors['str-additionalStaff'] = countErrorText_(STRENGTH_LIMITS.MAX_STAFF);
-    if (normalizeSpaces_(payload.staffAvailable) === '') {
-      fieldErrors['str-staffAvailable'] = 'Required / आवश्यक.';
-    }
-    if (normalizeSpaces_(payload.additionalStaffRequired) === '') {
-      fieldErrors['str-additionalStaff'] = 'Required (enter 0 if none) / आवश्यक (नसल्यास ० भरा).';
-    }
-
-    if (Object.keys(fieldErrors).length > 0) {
+    if (!isDraft && Object.keys(fieldErrors).length > 0) {
       return buildValidationError_(
         'INVALID_STRENGTH',
         'Please correct the highlighted student strength / staffing fields.',
@@ -673,16 +856,28 @@ function saveDepartmentStrength(payload) {
       );
     }
 
+    var safeStaffAvail = staffAvailable === null ? 0 : staffAvailable;
+    var safeAdditional = additionalStaff === null ? 0 : additionalStaff;
+    var totalStaffPlanned = safeStaffAvail + safeAdditional;
     var totalStudents = totals.grant + totals.nonGrant;
-    var ratioNow = formatStaffStudentRatio_(totalStudents, staffAvailable);
-    var ratioAfter = formatStaffStudentRatio_(totalStudents, staffAvailable + additionalStaff);
+    var ratioNow = formatStaffStudentRatio_(totalStudents, safeStaffAvail);
+    var ratioAfter = formatStaffStudentRatio_(totalStudents, totalStaffPlanned);
     var remarks = normalizeSpaces_(payload.remarks).slice(0, 500);
     var languageUsed = payload.language === 'mr' ? 'Marathi' : 'English';
 
+    var workDraft = payload.workDraft && typeof payload.workDraft === 'object' ? payload.workDraft : null;
+
+    var priorState = readDepartmentStrengthState_(ss, defaultYear);
+    var deptYearKey = buildDeptYearKey_(hodMatch.department, academicYear);
+    var hadPriorFinal = Boolean(priorState.finalByKey[deptYearKey]);
+    var rowStatus = isDraft ? 'DRAFT' : (hadPriorFinal ? 'UPDATED' : 'SUBMITTED');
+    var recordType = isDraft ? 'DRAFT' : 'FINAL';
+
     var now = new Date();
     var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
+    var prefix = isDraft ? 'DRF-' : 'STR-';
     var recordId =
-      'STR-' + Utilities.formatDate(now, tz, 'yyyyMMdd-HHmmss') + '-' + String(Math.floor(1000 + Math.random() * 9000));
+      prefix + Utilities.formatDate(now, tz, 'yyyyMMdd-HHmmss') + '-' + String(Math.floor(1000 + Math.random() * 9000));
     var submittedBy = getSafeActiveUserEmail_() || 'WebApp User';
 
     var record = {
@@ -690,66 +885,102 @@ function saveDepartmentStrength(payload) {
       timestamp: Utilities.formatDate(now, tz, 'dd/MM/yyyy HH:mm'),
       hodName: hodMatch.hodName,
       department: hodMatch.department,
+      deptCode: deptCode,
+      academicYear: academicYear,
       hasPracticals: hasPracticals,
-      fundingType: fundingType,
+      fundingType: 'CONSOLIDATED',
+      mode: 'CONSOLIDATED',
+      status: rowStatus,
+      recordType: recordType,
       levels: levelsOut,
+      classTotals: classTotals,
       totalStudentsGrant: totals.grant,
       totalStudentsNonGrant: totals.nonGrant,
       totalStudents: totalStudents,
       totalPracticalBatches: totals.batches,
-      staffAvailable: staffAvailable,
-      additionalStaffRequired: additionalStaff,
+      staffAvailable: safeStaffAvail,
+      staffAvailableInput: rawStaffAvail,
+      additionalStaffRequired: safeAdditional,
+      additionalStaffInput: rawAdditionalStaff,
+      totalStaffPlanned: totalStaffPlanned,
       staffStudentRatio: ratioNow,
       ratioAfterAdditional: ratioAfter,
-      remarks: remarks
+      remarks: remarks,
+      workDraft: workDraft
     };
 
-    var row = [
-      recordId,
-      now,
-      hodMatch.hodName,
-      hodMatch.department,
-      hasPracticals ? 'YES' : 'NO',
-      fundingType === 'GRANT' ? 'Grant' : 'Non-Grant'
-    ];
+    var rowValuesByHeader = {
+      Record_ID: recordId,
+      Timestamp: now,
+      HOD_Name: hodMatch.hodName,
+      Department: hodMatch.department,
+      Has_Practicals: hasPracticals ? 'YES' : 'NO',
+      Funding_Type: 'Consolidated',
+      Total_Students_Grant: totals.grant,
+      Total_Students_NonGrant: totals.nonGrant,
+      Total_Students: totalStudents,
+      Total_Practical_Batches: totals.batches,
+      Staff_Available: safeStaffAvail,
+      Additional_Staff_Required: safeAdditional,
+      Staff_Student_Ratio: ratioNow,
+      Ratio_After_Additional_Staff: ratioAfter,
+      Remarks: remarks,
+      Language_Used: languageUsed,
+      Submitted_By_User: submittedBy,
+      Status: rowStatus,
+      Strength_JSON: JSON.stringify(record),
+      Academic_Year: academicYear,
+      Department_Code: deptCode,
+      FY_Total: classTotals.FY ? classTotals.FY.total : 0,
+      SY_Total: classTotals.SY ? classTotals.SY.total : 0,
+      TY_Total: classTotals.TY ? classTotals.TY.total : 0,
+      PG1_Total: classTotals.PG1 ? classTotals.PG1.total : 0,
+      PG2_Total: classTotals.PG2 ? classTotals.PG2.total : 0,
+      Total_Staff_Planned: totalStaffPlanned,
+      Record_Type: recordType,
+      Work_Draft_JSON: workDraft ? JSON.stringify(workDraft) : ''
+    };
     for (var rl = 0; rl < STRENGTH_LEVELS.length; rl++) {
+      var lv = STRENGTH_LEVELS[rl].key;
       for (var rf = 0; rf < STRENGTH_FUNDING.length; rf++) {
-        var c = levelsOut[STRENGTH_LEVELS[rl].key][STRENGTH_FUNDING[rf].key];
-        row.push(c.students, c.batches, c.batchStrength);
+        var colPart = STRENGTH_FUNDING[rf].colPart;
+        var c = levelsOut[lv][STRENGTH_FUNDING[rf].key];
+        rowValuesByHeader[lv + '_' + colPart + '_Students'] = c.students;
+        rowValuesByHeader[lv + '_' + colPart + '_Practical_Batches'] = c.batches;
+        rowValuesByHeader[lv + '_' + colPart + '_Batch_Strength'] = c.batchStrength;
       }
     }
-    row.push(
-      totals.grant,
-      totals.nonGrant,
-      totalStudents,
-      totals.batches,
-      staffAvailable,
-      additionalStaff,
-      ratioNow,
-      ratioAfter,
-      remarks,
-      languageUsed,
-      submittedBy,
-      'ACTIVE',
-      JSON.stringify(record)
-    );
 
-    var sheet = ss.getSheetByName(SHEET_NAMES.DEPT_STRENGTH);
-    sheet.getRange(sheet.getLastRow() + 1, 1, 1, row.length).setValues([row]);
+    var sheet = ensureDepartmentStrengthSheet_(ss);
+    appendRowByHeaderMap_(sheet, rowValuesByHeader);
+    syncDepartmentSummarySheet_(ss);
+
+    var updatedState = readDepartmentStrengthState_(ss, defaultYear);
+    var updatedTracking = buildDepartmentTrackingList_(ss, { hodMappings: hodMappings, config: config }, updatedState, academicYear);
 
     return {
       ok: true,
-      record: record,
-      messageEn: 'Student strength and staffing saved for ' + hodMatch.department + '.',
-      messageMr: hodMatch.department + ' विभागाची विद्यार्थी संख्या व कर्मचारी माहिती जतन झाली.'
+      isDraft: isDraft,
+      record: sanitizeStrengthRecordForClient_(record),
+      departmentStrengths: sanitizeStrengthMapForClient_(updatedState.effectiveByKey),
+      departmentDrafts: sanitizeDraftMapForClient_(updatedState.draftByKey),
+      departmentTracking: updatedTracking,
+      messageEn: isDraft
+        ? 'Draft saved for ' + hodMatch.department + ' (' + academicYear + ').'
+        : (hadPriorFinal
+          ? 'Updated consolidated student strength & staffing saved for ' + hodMatch.department + ' (' + academicYear + ').'
+          : 'Consolidated student strength & staffing saved for ' + hodMatch.department + ' (' + academicYear + ').'),
+      messageMr: isDraft
+        ? hodMatch.department + ' (' + academicYear + ') विभागाचा मसुदा (Draft) जतन झाला.'
+        : hodMatch.department + ' (' + academicYear + ') विभागाची एकत्रित विद्यार्थी संख्या व कर्मचारी माहिती जतन झाली.'
     };
   } catch (err) {
-    Logger.log('saveDepartmentStrength error: ' + err.stack);
+    Logger.log('persistDepartmentStrengthOrDraft_ error: ' + err.stack);
     return {
       ok: false,
       errorCode: 'SERVER_ERROR',
-      messageEn: 'Server error while saving student strength: ' + err.message,
-      messageMr: 'विद्यार्थी संख्या जतन करताना सर्व्हर त्रुटी आली: ' + err.message
+      messageEn: 'Server error while saving department data: ' + err.message,
+      messageMr: 'विभाग माहिती जतन करताना सर्व्हर त्रुटी आली: ' + err.message
     };
   } finally {
     try {
@@ -761,33 +992,497 @@ function saveDepartmentStrength(payload) {
 }
 
 /**
- * Returns the latest active Department_Strength record per department, keyed by lowercase department name.
+ * Appends a row aligning every value dynamically with the sheet's existing column headers.
  * @private
  */
-function readLatestDepartmentStrengths_(ss) {
-  var sheet = ss.getSheetByName(SHEET_NAMES.DEPT_STRENGTH);
+function appendRowByHeaderMap_(sheet, map) {
+  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  var row = [];
+  for (var i = 0; i < headers.length; i++) {
+    var col = normalizeSpaces_(headers[i]);
+    row.push(map.hasOwnProperty(col) ? map[col] : '');
+  }
+  sheet.getRange(sheet.getLastRow() + 1, 1, 1, row.length).setValues([row]);
+}
+
+/**
+ * Strips Student-Staff Ratio fields before sending strength or draft records to browser form/UI.
+ * Ratio is preserved in Google Sheets and only rendered inside Final PDF exports/printing.
+ * @private
+ */
+function sanitizeStrengthRecordForClient_(rec) {
+  if (!rec) return null;
+  var copy = JSON.parse(JSON.stringify(rec));
+  delete copy.staffStudentRatio;
+  delete copy.ratioAfterAdditional;
+  return copy;
+}
+
+function sanitizeStrengthMapForClient_(map) {
   var out = {};
+  var keys = Object.keys(map || {});
+  for (var i = 0; i < keys.length; i++) {
+    out[keys[i]] = sanitizeStrengthRecordForClient_(map[keys[i]]);
+  }
+  return out;
+}
+
+function sanitizeDraftMapForClient_(map) {
+  return sanitizeStrengthMapForClient_(map);
+}
+
+/**
+ * Reads all rows from Department_Strength and consolidates legacy Grant / Non-Grant rows cleanly
+ * without losing historical data. Also maintains per-(dept, academicYear) drafts.
+ * @private
+ */
+function readDepartmentStrengthState_(ss, defaultAcademicYear) {
+  var defYear = normalizeSpaces_(defaultAcademicYear) || '2026-27';
+  var sheet = ss.getSheetByName(SHEET_NAMES.DEPT_STRENGTH);
+  var out = {
+    finalByKey: {},
+    draftByKey: {},
+    effectiveByKey: {},
+    finalByDeptFallback: {}
+  };
   if (!sheet || sheet.getLastRow() <= 1) return out;
 
+  var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
   var values = sheet.getDataRange().getValues();
   var headers = values[0].map(function(h) { return normalizeSpaces_(h); });
-  var deptIdx = headers.indexOf('Department');
-  var statusIdx = headers.indexOf('Status');
-  var jsonIdx = headers.indexOf('Strength_JSON');
-  if (deptIdx === -1 || jsonIdx === -1) return out;
+  var idx = {};
+  for (var h = 0; h < headers.length; h++) {
+    if (headers[h]) idx[headers[h]] = h;
+  }
 
-  for (var i = values.length - 1; i >= 1; i--) {
-    var dept = normalizeSpaces_(values[i][deptIdx]).toLowerCase();
-    if (!dept || out[dept]) continue;
-    var status = statusIdx >= 0 ? normalizeSpaces_(values[i][statusIdx]).toUpperCase() : 'ACTIVE';
+  var deptIdx = idx.Department !== undefined ? idx.Department : 3;
+  var statusIdx = idx.Status !== undefined ? idx.Status : 59;
+  var jsonIdx = idx.Strength_JSON !== undefined ? idx.Strength_JSON : 60;
+  var yearIdx = idx.Academic_Year !== undefined ? idx.Academic_Year : -1;
+  var recTypeIdx = idx.Record_Type !== undefined ? idx.Record_Type : -1;
+  var tsIdx = idx.Timestamp !== undefined ? idx.Timestamp : 1;
+  var fundingIdx = idx.Funding_Type !== undefined ? idx.Funding_Type : 5;
+  var workDraftIdx = idx.Work_Draft_JSON !== undefined ? idx.Work_Draft_JSON : -1;
+
+  // Group chronologically so we can merge legacy single-funding rows cleanly
+  var buckets = {};
+  for (var r = 1; r < values.length; r++) {
+    var row = values[r];
+    var dept = normalizeSpaces_(row[deptIdx]);
+    if (!dept) continue;
+
+    var status = normalizeSpaces_(row[statusIdx] || 'SUBMITTED').toUpperCase();
     if (status === 'VOID' || status === 'CANCELLED') continue;
+
+    var parsed = null;
     try {
-      out[dept] = JSON.parse(String(values[i][jsonIdx] || ''));
+      parsed = JSON.parse(String(row[jsonIdx] || '{}'));
     } catch (e) {
-      // skip unreadable rows
+      parsed = {};
+    }
+    var year = (yearIdx >= 0 ? normalizeSpaces_(row[yearIdx]) : '') || normalizeSpaces_(parsed.academicYear) || defYear;
+    var recType = (recTypeIdx >= 0 ? normalizeSpaces_(row[recTypeIdx]).toUpperCase() : '') ||
+      (status === 'DRAFT' ? 'DRAFT' : 'FINAL');
+    var tsVal = row[tsIdx];
+    var tsFormatted = parsed.timestamp || (tsVal instanceof Date ? Utilities.formatDate(tsVal, tz, 'dd/MM/yyyy HH:mm') : normalizeSpaces_(tsVal));
+    var fundingRaw = normalizeSpaces_(parsed.fundingType || row[fundingIdx]).toUpperCase();
+    var workDraft = parsed.workDraft || null;
+    if (!workDraft && workDraftIdx >= 0 && row[workDraftIdx]) {
+      try { workDraft = JSON.parse(String(row[workDraftIdx])); } catch (e2) { workDraft = null; }
+    }
+
+    var key = buildDeptYearKey_(dept, year);
+    if (!buckets[key]) {
+      buckets[key] = {
+        dept: dept,
+        academicYear: year,
+        legacyGrant: null,
+        legacyNonGrant: null,
+        consolidatedFinal: null,
+        finalCount: 0,
+        lastFinalSeq: 0,
+        latestDraft: null,
+        lastDraftSeq: 0
+      };
+    }
+    var b = buckets[key];
+    var normRec = normalizeStrengthRecordObject_(parsed, dept, year, tsFormatted, status, workDraft);
+
+    if (recType === 'DRAFT' || status === 'DRAFT') {
+      b.latestDraft = normRec;
+      b.lastDraftSeq = r;
+    } else {
+      b.finalCount++;
+      b.lastFinalSeq = r;
+      if (fundingRaw === 'CONSOLIDATED' || fundingRaw === 'BOTH' || normRec.mode === 'CONSOLIDATED') {
+        b.consolidatedFinal = normRec;
+      } else if (fundingRaw === 'NONGRANT' || fundingRaw === 'NON-GRANT') {
+        b.legacyNonGrant = normRec;
+      } else {
+        b.legacyGrant = normRec;
+      }
+    }
+  }
+
+  var keys = Object.keys(buckets);
+  for (var k = 0; k < keys.length; k++) {
+    var bKey = keys[k];
+    var bucket = buckets[bKey];
+    var finalRec = null;
+
+    if (bucket.consolidatedFinal) {
+      finalRec = bucket.consolidatedFinal;
+      finalRec.status = bucket.finalCount > 1 ? 'UPDATED' : 'SUBMITTED';
+      finalRec.versionCount = bucket.finalCount;
+    } else if (bucket.legacyGrant || bucket.legacyNonGrant) {
+      finalRec = mergeLegacyGrantAndNonGrantRecords_(bucket.legacyGrant, bucket.legacyNonGrant, bucket.finalCount);
+    }
+
+    if (finalRec) {
+      out.finalByKey[bKey] = finalRec;
+      out.finalByDeptFallback[bucket.dept.toLowerCase()] = finalRec;
+    }
+    if (bucket.latestDraft && bucket.lastDraftSeq > bucket.lastFinalSeq) {
+      bucket.latestDraft.status = 'DRAFT';
+      out.draftByKey[bKey] = bucket.latestDraft;
+    }
+
+    // Effective object exposed to editor/summary: prefers finalized, unless only a draft exists
+    if (finalRec) {
+      out.effectiveByKey[bKey] = finalRec;
     }
   }
   return out;
+}
+
+/**
+ * Ensures consistent fields (classTotals, consolidated totals, safe ratio) on any Strength record.
+ * @private
+ */
+function normalizeStrengthRecordObject_(parsed, dept, year, timestampStr, status, workDraft) {
+  var levels = parsed && parsed.levels ? JSON.parse(JSON.stringify(parsed.levels)) : {};
+  var classTotals = {};
+  var totalGrant = 0;
+  var totalNonGrant = 0;
+  var totalBatches = 0;
+  var hasPracticals = Boolean(parsed && parsed.hasPracticals);
+
+  for (var l = 0; l < STRENGTH_LEVELS.length; l++) {
+    var lv = STRENGTH_LEVELS[l].key;
+    if (!levels[lv]) levels[lv] = {};
+    if (!levels[lv].GRANT) levels[lv].GRANT = { students: 0, batches: 0, batchStrength: 0 };
+    if (!levels[lv].NONGRANT) levels[lv].NONGRANT = { students: 0, batches: 0, batchStrength: 0 };
+
+    var gS = Number(levels[lv].GRANT.students || 0);
+    var ngS = Number(levels[lv].NONGRANT.students || 0);
+    var gB = hasPracticals ? Number(levels[lv].GRANT.batches || 0) : 0;
+    var ngB = hasPracticals ? Number(levels[lv].NONGRANT.batches || 0) : 0;
+
+    levels[lv].GRANT.students = gS;
+    levels[lv].GRANT.batches = gB;
+    levels[lv].GRANT.batchStrength = hasPracticals ? Number(levels[lv].GRANT.batchStrength || 0) : 0;
+    levels[lv].NONGRANT.students = ngS;
+    levels[lv].NONGRANT.batches = ngB;
+    levels[lv].NONGRANT.batchStrength = hasPracticals ? Number(levels[lv].NONGRANT.batchStrength || 0) : 0;
+
+    totalGrant += gS;
+    totalNonGrant += ngS;
+    totalBatches += gB + ngB;
+    classTotals[lv] = { grant: gS, nonGrant: ngS, total: gS + ngS };
+  }
+
+  var staffAvail = Number(parsed && parsed.staffAvailable !== undefined ? parsed.staffAvailable : 0);
+  var additionalStaff = Number(parsed && parsed.additionalStaffRequired !== undefined ? parsed.additionalStaffRequired : 0);
+  var totalStaffPlanned = staffAvail + additionalStaff;
+  var totalStudents = totalGrant + totalNonGrant;
+
+  return {
+    recordId: parsed.recordId || '',
+    timestamp: timestampStr || parsed.timestamp || '',
+    hodName: parsed.hodName || '',
+    department: parsed.department || dept,
+    deptCode: parsed.deptCode || getDepartmentCode_(dept, ''),
+    academicYear: parsed.academicYear || year,
+    hasPracticals: hasPracticals,
+    fundingType: parsed.fundingType || 'CONSOLIDATED',
+    mode: parsed.mode || '',
+    status: status || parsed.status || 'SUBMITTED',
+    levels: levels,
+    classTotals: classTotals,
+    totalStudentsGrant: totalGrant,
+    totalStudentsNonGrant: totalNonGrant,
+    totalStudents: totalStudents,
+    totalPracticalBatches: totalBatches,
+    staffAvailable: staffAvail,
+    staffAvailableInput: parsed.staffAvailableInput !== undefined ? String(parsed.staffAvailableInput) : String(staffAvail),
+    additionalStaffRequired: additionalStaff,
+    additionalStaffInput: parsed.additionalStaffInput !== undefined ? String(parsed.additionalStaffInput) : String(additionalStaff),
+    totalStaffPlanned: totalStaffPlanned,
+    staffStudentRatio: formatStaffStudentRatio_(totalStudents, staffAvail),
+    ratioAfterAdditional: formatStaffStudentRatio_(totalStudents, totalStaffPlanned),
+    remarks: parsed.remarks || '',
+    workDraft: workDraft || parsed.workDraft || null
+  };
+}
+
+/**
+ * Merges legacy separate Grant and Non-Grant records for the same department & year
+ * into one unified consolidated view without altering or deleting sheet history.
+ * @private
+ */
+function mergeLegacyGrantAndNonGrantRecords_(grantRec, nonGrantRec, finalCount) {
+  var latest = nonGrantRec && (!grantRec || String(nonGrantRec.recordId) >= String(grantRec.recordId)) ? nonGrantRec : grantRec;
+  var mergedLevels = {};
+  for (var l = 0; l < STRENGTH_LEVELS.length; l++) {
+    var lv = STRENGTH_LEVELS[l].key;
+    mergedLevels[lv] = {
+      GRANT: grantRec && grantRec.levels && grantRec.levels[lv] && grantRec.levels[lv].GRANT
+        ? JSON.parse(JSON.stringify(grantRec.levels[lv].GRANT))
+        : { students: 0, batches: 0, batchStrength: 0 },
+      NONGRANT: nonGrantRec && nonGrantRec.levels && nonGrantRec.levels[lv] && nonGrantRec.levels[lv].NONGRANT
+        ? JSON.parse(JSON.stringify(nonGrantRec.levels[lv].NONGRANT))
+        : { students: 0, batches: 0, batchStrength: 0 }
+    };
+  }
+  var mergedSeed = {
+    recordId: latest.recordId,
+    timestamp: latest.timestamp,
+    hodName: latest.hodName,
+    department: latest.department,
+    deptCode: latest.deptCode,
+    academicYear: latest.academicYear,
+    hasPracticals: Boolean((grantRec && grantRec.hasPracticals) || (nonGrantRec && nonGrantRec.hasPracticals)),
+    fundingType: 'CONSOLIDATED',
+    mode: 'MERGED_LEGACY',
+    levels: mergedLevels,
+    staffAvailable: latest.staffAvailable,
+    additionalStaffRequired: latest.additionalStaffRequired,
+    remarks: [grantRec && grantRec.remarks, nonGrantRec && nonGrantRec.remarks].filter(Boolean).join(' | ')
+  };
+  var norm = normalizeStrengthRecordObject_(mergedSeed, latest.department, latest.academicYear, latest.timestamp, 'SUBMITTED', null);
+  norm.status = finalCount > 1 && !(grantRec && nonGrantRec && finalCount === 2) ? 'UPDATED' : 'SUBMITTED';
+  norm.mergedLegacy = Boolean(grantRec && nonGrantRec);
+  return norm;
+}
+
+/**
+ * Reads per-department submission stats from Work_Submissions for dashboard tracking & summary sheet.
+ * @private
+ */
+function readSubmissionCountsByDept_(ss) {
+  var stats = {};
+  var sheet = ss.getSheetByName(SHEET_NAMES.SUBMISSIONS);
+  if (!sheet || sheet.getLastRow() <= 1) return stats;
+
+  var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
+  var values = sheet.getDataRange().getValues();
+  for (var i = 1; i < values.length; i++) {
+    var row = values[i];
+    var status = normalizeSpaces_(row[19]).toUpperCase();
+    if (status === 'VOID' || status === 'CANCELLED') continue;
+    var dept = normalizeSpaces_(row[5]).toLowerCase();
+    if (!dept) continue;
+    if (!stats[dept]) {
+      stats[dept] = { count: 0, totalHours: 0, lastUpdated: '' };
+    }
+    stats[dept].count++;
+    stats[dept].totalHours = roundHours_(stats[dept].totalHours + Number(row[13] || 0));
+    var ts = row[1];
+    stats[dept].lastUpdated = ts instanceof Date ? Utilities.formatDate(ts, tz, 'dd/MM/yyyy HH:mm') : String(ts || '');
+  }
+  return stats;
+}
+
+/**
+ * Builds the searchable HOD tracking dashboard list across all departments in HOD_Department_Map.
+ * Includes Not Started, Draft / Partially Filled, Submitted, and Updated statuses.
+ * Never exposes Student-Staff Ratio.
+ * @private
+ */
+function buildDepartmentTrackingList_(ss, masterData, state, academicYear) {
+  var config = masterData && masterData.config ? masterData.config : readConfigMapDirect_(ss);
+  var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
+  var targetYear = normalizeSpaces_(academicYear) || defaultYear;
+  var hodMappings = masterData && masterData.hodMappings ? masterData.hodMappings : readHodMappingsDirect_(ss);
+  var subStats = readSubmissionCountsByDept_(ss);
+
+  var seenDept = {};
+  var list = [];
+  for (var i = 0; i < hodMappings.length; i++) {
+    var m = hodMappings[i];
+    var deptKey = m.department.toLowerCase();
+    if (seenDept[deptKey]) continue;
+    seenDept[deptKey] = true;
+
+    var key = buildDeptYearKey_(m.department, targetYear);
+    var fin = state.finalByKey[key] || null;
+    var drf = state.draftByKey[key] || null;
+    var subStat = subStats[deptKey] || { count: 0, totalHours: 0, lastUpdated: '' };
+
+    var statusCode = 'NOT_STARTED';
+    if (drf && !fin) {
+      statusCode = 'DRAFT';
+    } else if (fin) {
+      statusCode = fin.status === 'UPDATED' ? 'UPDATED' : 'SUBMITTED';
+    } else if (subStat.count > 0) {
+      statusCode = 'DRAFT';
+    }
+
+    var activeRec = drf || fin;
+    var lastUpdated = (drf && drf.timestamp) || (fin && fin.timestamp) || subStat.lastUpdated || '';
+    var hasGrant = Boolean(activeRec && activeRec.totalStudentsGrant > 0);
+    var hasNonGrant = Boolean(activeRec && activeRec.totalStudentsNonGrant > 0);
+    var fundingCategory = hasGrant && hasNonGrant ? 'BOTH' : hasGrant ? 'GRANT' : hasNonGrant ? 'NONGRANT' : 'NONE';
+
+    list.push({
+      deptCode: m.deptCode || getDepartmentCode_(m.department, m.mappingId),
+      mappingId: m.mappingId,
+      department: m.department,
+      departmentMr: m.departmentMr || m.department,
+      hodName: m.hodName,
+      hodRole: m.hodRole,
+      academicYear: targetYear,
+      statusCode: statusCode,
+      hasPendingDraft: Boolean(drf),
+      fundingCategory: fundingCategory,
+      hasGrant: hasGrant,
+      hasNonGrant: hasNonGrant,
+      lastUpdated: lastUpdated,
+      totalStudentsGrant: activeRec ? activeRec.totalStudentsGrant : 0,
+      totalStudentsNonGrant: activeRec ? activeRec.totalStudentsNonGrant : 0,
+      totalStudents: activeRec ? activeRec.totalStudents : 0,
+      staffAvailable: activeRec ? activeRec.staffAvailable : 0,
+      additionalStaffRequired: activeRec ? activeRec.additionalStaffRequired : 0,
+      totalStaffPlanned: activeRec ? activeRec.totalStaffPlanned : 0,
+      workSubmissionsCount: subStat.count,
+      totalAssignedHours: subStat.totalHours
+    });
+  }
+
+  list.sort(function(a, b) {
+    return a.department.localeCompare(b.department);
+  });
+  return list;
+}
+
+/**
+ * Rebuilds the clean executive Department_Master_Summary tab from live sheet data.
+ * Safe to invoke on setup, draft save, finalized strength save, and work submissions.
+ * @private
+ */
+function syncDepartmentSummarySheet_(ss) {
+  var sheet = ensureDepartmentSummarySheet_(ss);
+  var config = readConfigMapDirect_(ss);
+  var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
+  var hodMappings = readHodMappingsDirect_(ss);
+  var state = readDepartmentStrengthState_(ss, defaultYear);
+  var subStats = readSubmissionCountsByDept_(ss);
+
+  var seenDept = {};
+  var deptList = [];
+  for (var i = 0; i < hodMappings.length; i++) {
+    var m = hodMappings[i];
+    var dk = m.department.toLowerCase();
+    if (seenDept[dk]) continue;
+    seenDept[dk] = true;
+    deptList.push(m);
+  }
+  deptList.sort(function(a, b) { return a.department.localeCompare(b.department); });
+
+  var statusLabels = {
+    NOT_STARTED: 'Not Started',
+    DRAFT: 'Draft / Partially Filled',
+    SUBMITTED: 'Submitted',
+    UPDATED: 'Updated'
+  };
+
+  var rows = [];
+  for (var j = 0; j < deptList.length; j++) {
+    var dm = deptList[j];
+    var key = buildDeptYearKey_(dm.department, defaultYear);
+    var fin = state.finalByKey[key] || null;
+    var drf = state.draftByKey[key] || null;
+    var rec = fin || drf;
+    var subStat = subStats[dm.department.toLowerCase()] || { count: 0, totalHours: 0, lastUpdated: '' };
+
+    var stCode = 'NOT_STARTED';
+    if (drf && !fin) stCode = 'DRAFT';
+    else if (fin) stCode = fin.status === 'UPDATED' ? 'UPDATED' : 'SUBMITTED';
+    else if (subStat.count > 0) stCode = 'DRAFT';
+
+    var fyG = rec && rec.classTotals.FY ? rec.classTotals.FY.grant : 0;
+    var fyNG = rec && rec.classTotals.FY ? rec.classTotals.FY.nonGrant : 0;
+    var syG = rec && rec.classTotals.SY ? rec.classTotals.SY.grant : 0;
+    var syNG = rec && rec.classTotals.SY ? rec.classTotals.SY.nonGrant : 0;
+    var tyG = rec && rec.classTotals.TY ? rec.classTotals.TY.grant : 0;
+    var tyNG = rec && rec.classTotals.TY ? rec.classTotals.TY.nonGrant : 0;
+    var pg1G = rec && rec.classTotals.PG1 ? rec.classTotals.PG1.grant : 0;
+    var pg1NG = rec && rec.classTotals.PG1 ? rec.classTotals.PG1.nonGrant : 0;
+    var pg2G = rec && rec.classTotals.PG2 ? rec.classTotals.PG2.grant : 0;
+    var pg2NG = rec && rec.classTotals.PG2 ? rec.classTotals.PG2.nonGrant : 0;
+
+    rows.push([
+      dm.deptCode || getDepartmentCode_(dm.department, dm.mappingId),
+      dm.department,
+      dm.hodName,
+      defaultYear,
+      drf && fin ? 'Updated (Draft Pending)' : statusLabels[stCode],
+      (rec && rec.timestamp) || subStat.lastUpdated || '',
+      fyG, fyNG, fyG + fyNG,
+      syG, syNG, syG + syNG,
+      tyG, tyNG, tyG + tyNG,
+      pg1G, pg1NG, pg1G + pg1NG,
+      pg2G, pg2NG, pg2G + pg2NG,
+      rec ? rec.totalStudentsGrant : 0,
+      rec ? rec.totalStudentsNonGrant : 0,
+      rec ? rec.totalStudents : 0,
+      rec ? (rec.hasPracticals ? 'YES' : 'NO') : 'NO',
+      rec ? rec.totalPracticalBatches : 0,
+      rec ? rec.staffAvailable : 0,
+      rec ? rec.additionalStaffRequired : 0,
+      rec ? rec.totalStaffPlanned : 0,
+      rec ? rec.staffStudentRatio : 'N/A',
+      rec ? rec.ratioAfterAdditional : 'N/A',
+      subStat.count,
+      subStat.totalHours
+    ]);
+  }
+
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).clearContent();
+  }
+  if (rows.length > 0) {
+    sheet.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+    sheet.autoResizeColumns(1, rows[0].length);
+  }
+}
+
+/**
+ * Collects finalized Department_Strength records (with calculated ratio) for an HOD's PDF report.
+ * @private
+ */
+function collectHodFinalStrengthSummaries_(ss, hodName, departmentFilter, academicYear, defaultYear) {
+  var mappings = readHodMappingsDirect_(ss);
+  var state = readDepartmentStrengthState_(ss, defaultYear);
+  var hTarget = normalizeSpaces_(hodName).toLowerCase();
+  var dTarget = normalizeSpaces_(departmentFilter).toLowerCase();
+  var targetYear = normalizeSpaces_(academicYear) || defaultYear;
+  var seen = {};
+  var list = [];
+
+  for (var i = 0; i < mappings.length; i++) {
+    var m = mappings[i];
+    if (m.hodName.toLowerCase() !== hTarget) continue;
+    if (dTarget && m.department.toLowerCase() !== dTarget) continue;
+    var dk = m.department.toLowerCase();
+    if (seen[dk]) continue;
+    seen[dk] = true;
+
+    var rec = state.finalByKey[buildDeptYearKey_(m.department, targetYear)] || state.finalByDeptFallback[dk] || null;
+    if (rec) list.push(rec);
+  }
+  return list;
 }
 
 /**
@@ -808,12 +1503,15 @@ function countErrorText_(max) {
 }
 
 /**
- * Staff : Student ratio as "1 : N" (students per staff member). "N/A" when no staff.
+ * Staff : Student ratio as "1 : N" (students per staff member). Guards against division by zero.
  * @private
  */
 function formatStaffStudentRatio_(students, staff) {
-  if (!staff) return 'N/A';
-  return '1 : ' + String(Math.round((students / staff) * 10) / 10);
+  var totalStudents = Number(students || 0);
+  var totalStaff = Number(staff || 0);
+  if (!isFinite(totalStudents) || totalStudents < 0) totalStudents = 0;
+  if (!isFinite(totalStaff) || totalStaff <= 0) return 'N/A (No Staff)';
+  return '1 : ' + String(Math.round((totalStudents / totalStaff) * 10) / 10);
 }
 
 /* ============================================================================
@@ -895,6 +1593,7 @@ function readHodMappingsDirect_(ss) {
     list.push({
       mappingId: normalizeSpaces_(row[0]),
       srNo: normalizeSpaces_(row[1]),
+      deptCode: getDepartmentCode_(department, row[0]),
       hodName: hodName,
       hodRole: normalizeSpaces_(row[3]),
       department: department,
@@ -1377,7 +2076,7 @@ function exportSubmissionExcel(submissionId) {
  * @param {string} hodName
  * @param {string} departmentFilter Optional department filter
  */
-function exportHodDepartmentPdf(hodName, departmentFilter) {
+function exportHodDepartmentPdf(hodName, departmentFilter, academicYear) {
   try {
     var cleanHod = normalizeSpaces_(hodName);
     if (!cleanHod) {
@@ -1390,12 +2089,16 @@ function exportHodDepartmentPdf(hodName, departmentFilter) {
 
     var ss = getWorkbook_();
     ensureWorkbookReady_(ss);
+    var config = readConfigMapDirect_(ss);
+    var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
+    var targetYear = normalizeSpaces_(academicYear) || defaultYear;
     var submissions = readRecentSubmissions_(ss, cleanHod, departmentFilter || '', 500);
-    if (submissions.length === 0) {
+    var deptSummaries = collectHodFinalStrengthSummaries_(ss, cleanHod, departmentFilter || '', targetYear, defaultYear);
+    if (submissions.length === 0 && deptSummaries.length === 0) {
       return {
         ok: false,
-        messageEn: 'No saved submissions found for ' + cleanHod + '.',
-        messageMr: cleanHod + ' यांच्यासाठी कोणतीही जतन केलेली नोंद आढळली नाही.'
+        messageEn: 'No saved departmental strength or employee submissions found for ' + cleanHod + '.',
+        messageMr: cleanHod + ' यांच्यासाठी कोणतीही जतन केलेली विभाग माहिती किंवा नोंद आढळली नाही.'
       };
     }
 
@@ -1406,7 +2109,7 @@ function exportHodDepartmentPdf(hodName, departmentFilter) {
     var stamp = Utilities.formatDate(new Date(), tz, 'yyyyMMdd_HHmm');
     var safeHodSlug = cleanHod.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
 
-    var html = buildHodDepartmentPdfHtml_(cleanHod, departmentFilter || '', ordered, generatedOn);
+    var html = buildHodDepartmentPdfHtml_(cleanHod, departmentFilter || '', ordered, deptSummaries, targetYear, generatedOn);
     var pdfBlob = HtmlService.createHtmlOutput(html)
       .getAs('application/pdf')
       .setName('SP_College_Dept_Report_' + safeHodSlug + '_' + stamp + '.pdf');
@@ -1492,7 +2195,33 @@ function exportAllCommittedExcel(hodName, departmentFilter) {
       }
     }
 
-    if (filteredSubs.length <= 1) {
+    var config = readConfigMapDirect_(ss);
+    var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
+    var deptSummaries = collectHodFinalStrengthSummaries_(ss, cleanHod, departmentFilter || '', defaultYear, defaultYear);
+    var strengthSheetRows = [[
+      'Dept_Code', 'Department', 'Academic_Year', 'FY_Grant', 'FY_NonGrant', 'FY_Total',
+      'SY_Grant', 'SY_NonGrant', 'SY_Total', 'TY_Grant', 'TY_NonGrant', 'TY_Total',
+      'PG1_Grant', 'PG1_NonGrant', 'PG1_Total', 'PG2_Grant', 'PG2_NonGrant', 'PG2_Total',
+      'Total_Grant', 'Total_NonGrant', 'Grand_Total', 'Staff_Available', 'Additional_Staff', 'Total_Staff_Planned', 'Student_Staff_Ratio'
+    ]];
+    for (var sIdx = 0; sIdx < deptSummaries.length; sIdx++) {
+      var sr = deptSummaries[sIdx];
+      var ct = sr.classTotals || {};
+      strengthSheetRows.push([
+        sr.deptCode || getDepartmentCode_(sr.department, ''),
+        sr.department,
+        sr.academicYear || defaultYear,
+        ct.FY ? ct.FY.grant : 0, ct.FY ? ct.FY.nonGrant : 0, ct.FY ? ct.FY.total : 0,
+        ct.SY ? ct.SY.grant : 0, ct.SY ? ct.SY.nonGrant : 0, ct.SY ? ct.SY.total : 0,
+        ct.TY ? ct.TY.grant : 0, ct.TY ? ct.TY.nonGrant : 0, ct.TY ? ct.TY.total : 0,
+        ct.PG1 ? ct.PG1.grant : 0, ct.PG1 ? ct.PG1.nonGrant : 0, ct.PG1 ? ct.PG1.total : 0,
+        ct.PG2 ? ct.PG2.grant : 0, ct.PG2 ? ct.PG2.nonGrant : 0, ct.PG2 ? ct.PG2.total : 0,
+        sr.totalStudentsGrant || 0, sr.totalStudentsNonGrant || 0, sr.totalStudents || 0,
+        sr.staffAvailable || 0, sr.additionalStaffRequired || 0, sr.totalStaffPlanned || 0, sr.staffStudentRatio || 'N/A'
+      ]);
+    }
+
+    if (filteredSubs.length <= 1 && strengthSheetRows.length <= 1) {
       return {
         ok: false,
         messageEn: 'No committed submissions found for ' + cleanHod + '.',
@@ -1506,7 +2235,8 @@ function exportAllCommittedExcel(hodName, departmentFilter) {
     var xlsxBlob = buildXlsxBlob_(
       [
         { name: 'Work_Submissions', rows: filteredSubs, colWidths: [24, 20, 24, 26, 24, 24, 16, 28, 16, 18, 18, 16, 16, 16, 48, 36, 28, 12, 26, 12, 14, 14] },
-        { name: 'Activity_Details', rows: filteredDetails, colWidths: [26, 24, 20, 24, 26, 24, 28, 16, 18, 18, 14, 14, 42, 42, 12, 14, 14] }
+        { name: 'Activity_Details', rows: filteredDetails, colWidths: [26, 24, 20, 24, 26, 24, 28, 16, 18, 18, 14, 14, 42, 42, 12, 14, 14] },
+        { name: 'Department_Strength', rows: strengthSheetRows, colWidths: [12, 24, 14, 10, 12, 10, 10, 12, 10, 10, 12, 10, 10, 12, 10, 10, 12, 10, 12, 14, 12, 14, 14, 16, 18] }
       ],
       fileName
     );
@@ -1679,7 +2409,7 @@ function buildSubmissionReportHtml_(sub) {
  * Pages 2..N+1 = Individual single-page report for each employee.
  * @private
  */
-function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, generatedOn) {
+function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, deptSummaries, academicYear, generatedOn) {
   var totalWeekly = 0;
   var totalSessional = 0;
   var totalGrand = 0;
@@ -1707,6 +2437,67 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, gene
       '<td style="text-align:right;font-weight:bold;">' + Number(s.totalWorkingHours || 0).toFixed(2) + '</td>' +
       '</tr>';
   }
+  if (!submissions.length) {
+    summaryRowsHtml =
+      '<tr><td colspan="10" style="text-align:center;color:#6b7280;padding:8px;">No employee work distribution submissions recorded yet.</td></tr>';
+  }
+
+  var strengthBlocksHtml = '';
+  var summaries = deptSummaries || [];
+  for (var d = 0; d < summaries.length; d++) {
+    var rec = summaries[d];
+    if (rec.department) deptSet[rec.department] = true;
+    var classRowsHtml = '';
+    for (var lv = 0; lv < CONSOLIDATED_STRENGTH_LEVELS.length; lv++) {
+      var lvObj = CONSOLIDATED_STRENGTH_LEVELS[lv];
+      var ct = rec.classTotals && rec.classTotals[lvObj.key] ? rec.classTotals[lvObj.key] : { grant: 0, nonGrant: 0, total: 0 };
+      classRowsHtml +=
+        '<tr>' +
+        '<td><strong>' + escapeHtml_(lvObj.labelEn) + '</strong></td>' +
+        '<td style="text-align:right;">' + ct.grant + '</td>' +
+        '<td style="text-align:right;">' + ct.nonGrant + '</td>' +
+        '<td style="text-align:right;font-weight:bold;">' + ct.total + '</td>' +
+        '</tr>';
+    }
+    var gTotal = rec.totalStudentsGrant || 0;
+    var ngTotal = rec.totalStudentsNonGrant || 0;
+    var allTotal = rec.totalStudents || 0;
+    strengthBlocksHtml +=
+      '<div style="margin-bottom:8px;">' +
+      '<p style="margin:0 0 4px;font-weight:bold;color:#581118;font-size:10px;">' +
+      'Consolidated Student Strength &amp; Non-Teaching Staffing — ' + escapeHtml_(rec.department) +
+      ' (' + escapeHtml_(rec.deptCode || getDepartmentCode_(rec.department, '')) + ', AY ' + escapeHtml_(rec.academicYear || academicYear) + ')' +
+      '</p>' +
+      '<table class="tbl" style="margin-bottom:5px;">' +
+      '<thead><tr>' +
+      '<th>Class</th>' +
+      '<th style="text-align:right;width:22%;">Grant Students</th>' +
+      '<th style="text-align:right;width:22%;">Non-Grant Students</th>' +
+      '<th style="text-align:right;width:22%;">Total Students</th>' +
+      '</tr></thead>' +
+      '<tbody>' + classRowsHtml + '</tbody>' +
+      '<tfoot><tr>' +
+      '<td>Grand Total</td>' +
+      '<td style="text-align:right;">' + gTotal + '</td>' +
+      '<td style="text-align:right;">' + ngTotal + '</td>' +
+      '<td style="text-align:right;">' + allTotal + '</td>' +
+      '</tr></tfoot>' +
+      '</table>' +
+      '<table class="meta" style="margin-bottom:6px;">' +
+      '<tr>' +
+      '<td class="lbl">Consolidated Staff Available</td><td>' + Number(rec.staffAvailable || 0) + '</td>' +
+      '<td class="lbl">Additional Staff Required</td><td>' + Number(rec.additionalStaffRequired || 0) + ' (Planned Total: ' + Number(rec.totalStaffPlanned || 0) + ')</td>' +
+      '</tr>' +
+      '<tr>' +
+      '<td class="lbl">Student : Staff Ratio (Current)</td><td><strong>' + escapeHtml_(rec.staffStudentRatio || 'N/A') + '</strong></td>' +
+      '<td class="lbl">Ratio (With Additional Staff)</td><td><strong>' + escapeHtml_(rec.ratioAfterAdditional || 'N/A') + '</strong>' +
+      (rec.hasPracticals ? ' &nbsp;|&nbsp; Practical Batches: <strong>' + Number(rec.totalPracticalBatches || 0) + '</strong>' : '') +
+      '</td>' +
+      '</tr>' +
+      (rec.remarks ? '<tr><td class="lbl">Department Remarks</td><td colspan="3">' + escapeHtml_(rec.remarks) + '</td></tr>' : '') +
+      '</table>' +
+      '</div>';
+  }
 
   var deptLabel = departmentFilter || Object.keys(deptSet).join(', ') || '-';
 
@@ -1715,12 +2506,14 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, gene
     '<div class="hdr">' +
     '<p style="color:#93242e;font-weight:bold;">Shikshana Prasaraka Mandali\'s</p>' +
     '<h1>Sir Parashurambhau College, Pune (Empowered Autonomous)</h1>' +
-    '<p>Department Work Distribution Summary Report — All Saved Employees</p>' +
+    '<p>Departmental Student Strength, Consolidated Staffing &amp; Work Distribution Report</p>' +
     '</div>' +
     '<table class="meta">' +
     '<tr><td class="lbl">HOD / Authority</td><td>' + escapeHtml_(hodName) + '</td><td class="lbl">Department(s)</td><td>' + escapeHtml_(deptLabel) + '</td></tr>' +
-    '<tr><td class="lbl">Total Employees</td><td>' + submissions.length + '</td><td class="lbl">Generated On</td><td>' + escapeHtml_(generatedOn) + '</td></tr>' +
+    '<tr><td class="lbl">Academic Year</td><td>' + escapeHtml_(academicYear || '2026-27') + '</td><td class="lbl">Work Entries / Generated</td><td>' + submissions.length + ' entries &nbsp;|&nbsp; ' + escapeHtml_(generatedOn) + '</td></tr>' +
     '</table>' +
+    strengthBlocksHtml +
+    '<p style="margin:4px 0 4px;font-weight:bold;color:#581118;font-size:10px;">Non-Teaching Employee Work Distribution Summary</p>' +
     '<table class="tbl">' +
     '<thead><tr>' +
     '<th style="width:4%;">#</th>' +

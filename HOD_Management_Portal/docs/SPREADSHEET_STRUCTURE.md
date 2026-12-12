@@ -87,3 +87,18 @@ Stores one master row per submission with server-calculated totals (`Regular_Hou
 
 ## 6. `Submission_Activity_Details` (Append-Only)
 Stores one row per `(Submission_ID, Activity_ID)` (including `In_Time` and `Out_Time` in cols 16–17) for effortless pivot tables, department workload charts, and Excel/Sheets filtering.
+
+---
+
+## 7. `Department_Strength` (Append-Only Audit Log)
+Stores all finalized consolidated student-strength entries (`FY`, `SY`, `TY`, `PG Part I`, `PG Part II` Grant & Non-Grant), optional practical batches, consolidated Non-Teaching Staff (`Staff_Available`, `Additional_Staff_Required`, `Total_Staff_Planned`), server-computed Student–Staff ratios (`Staff_Student_Ratio`, `Ratio_After_Additional_Staff`), partial/autosave drafts (`Status = DRAFT`, `Work_Draft_JSON`), `Academic_Year`, and `Department_Code`. Preserves historical rows (including legacy single-category Grant / Non-Grant rows) without overwriting.
+
+## 8. `Department_Master_Summary` (Executive View)
+Automatically maintained one-row-per-department administrative summary rebuilt cleanly from `HOD_Department_Map`, consolidated `Department_Strength` (merging legacy Grant + Non-Grant records where needed), and `Work_Submissions`:
+- `Dept_Code`, `Department`, `HOD_Name`, `Academic_Year`, `Submission_Status`, `Last_Updated`
+- `FY_Grant`, `FY_NonGrant`, `FY_Total` through `PG_Part_II_Grant`, `PG_Part_II_NonGrant`, `PG_Part_II_Total`
+- `Total_Grant_Students`, `Total_NonGrant_Students`, `Department_Grand_Total`
+- `Has_Practicals`, `Total_Practical_Batches`
+- `Staff_Available`, `Additional_Staff_Required`, `Total_Consolidated_Staff`
+- `Student_Staff_Ratio`, `Ratio_With_Additional_Staff`
+- `Work_Submissions_Count`, `Total_Assigned_Hours`

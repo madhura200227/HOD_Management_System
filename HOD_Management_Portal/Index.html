@@ -98,6 +98,90 @@
         <div id="receiptBody" class="card-body"></div>
       </section>
 
+      <!-- HOD Dashboard: Search, Drafts & Departmental Tracking -->
+      <section class="card tracking-card" id="deptTrackingCard">
+        <div class="card-header">
+          <div class="step-heading">
+            <span class="step-pill dash-pill">&#9776;</span>
+            <div>
+              <h2 data-i18n="dashTitle">Departmental Tracking &amp; Partial Draft Search</h2>
+              <p class="card-desc" data-i18n="dashDesc">
+                Search departments by name or code, track Not Started / Draft / Submitted / Updated status, and resume partial entries anytime.
+              </p>
+            </div>
+          </div>
+          <div class="tracking-header-actions">
+            <div id="dashStatusSummary" class="dash-summary-pills"></div>
+            <button type="button" id="dashToggleBtn" class="btn-secondary btn-sm" onclick="toggleTrackingPanel()" data-i18n="dashToggleHide">
+              Hide
+            </button>
+          </div>
+        </div>
+
+        <div id="deptTrackingBodyWrap" class="card-body">
+          <div class="tracking-filters">
+            <div class="form-field tracking-search-field">
+              <label for="dashSearchInput" data-i18n="dashSearchLabel">Search Department Name / Code</label>
+              <input type="text" id="dashSearchInput" autocomplete="off"
+                placeholder="Search e.g. Chemistry, CHE, Statistics, STA..." />
+            </div>
+            <div class="form-field">
+              <label for="dashYearFilter" data-i18n="academicYearLabel">Academic Year</label>
+              <select id="dashYearFilter"></select>
+            </div>
+            <div class="form-field">
+              <label for="dashFundingFilter" data-i18n="dashFundingLabel">Category (Grant / Non-Grant)</label>
+              <select id="dashFundingFilter">
+                <option value="ALL">All</option>
+                <option value="GRANT">Has Grant Students</option>
+                <option value="NONGRANT">Has Non-Grant Students</option>
+                <option value="BOTH">Both Grant &amp; Non-Grant</option>
+                <option value="NONE">No Strength Entered</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="dashStatusFilter" data-i18n="dashStatusLabel">Submission Status</label>
+              <select id="dashStatusFilter">
+                <option value="ALL">All Statuses</option>
+                <option value="NOT_STARTED">Not Started</option>
+                <option value="DRAFT">Draft / Partially Filled</option>
+                <option value="SUBMITTED">Submitted</option>
+                <option value="UPDATED">Updated</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="tracking-subbar">
+            <label class="filter-inline">
+              <input type="checkbox" id="dashMyDeptsOnly" />
+              <span data-i18n="dashMyDeptsOnly">Show selected HOD's department(s) only</span>
+            </label>
+            <span id="dashMatchCount" class="field-hint"></span>
+          </div>
+
+          <div class="table-wrap tracking-table-scroll">
+            <table class="data-table tracking-table">
+              <thead>
+                <tr>
+                  <th data-i18n="thDeptCode">Code</th>
+                  <th data-i18n="thDept">Department</th>
+                  <th data-i18n="thAcademicYear">Academic Year</th>
+                  <th data-i18n="thStudentsSummary">Students (G / NG / Total)</th>
+                  <th data-i18n="thStatus">Status</th>
+                  <th data-i18n="thLastUpdated">Last Updated</th>
+                  <th data-i18n="thActions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="deptTrackingBody">
+                <tr>
+                  <td colspan="7" class="muted-cell" data-i18n="loadingData">Loading master database from Google Sheets...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- Main Work Distribution Form -->
       <form id="workDistForm" novalidate onsubmit="handleFormSubmit(event)">
         <!-- Step 1: Cascading Selection Card -->
@@ -142,24 +226,35 @@
                 <small class="field-hint" id="deptHint"></small>
                 <small class="field-error" id="err-department"></small>
               </div>
+
+              <!-- Academic Year -->
+              <div class="form-field">
+                <label for="academicYearSelect">
+                  <span data-i18n="academicYearLabel">Academic Year</span>
+                  <span class="req">*</span>
+                </label>
+                <select id="academicYearSelect" name="academicYear"></select>
+              </div>
             </div>
           </div>
         </section>
 
-        <!-- Step 2: One-time Department Student Strength & Staffing -->
+        <!-- Step 2: Consolidated Department Student Strength & Non-Teaching Staffing -->
         <section class="card" id="strengthCard">
           <div class="card-header">
             <div class="step-heading">
               <span class="step-pill">2</span>
               <div>
-                <h2 data-i18n="strengthTitle">Department Student Strength &amp; Staffing</h2>
+                <h2 data-i18n="strengthTitle">Department Student Strength &amp; Consolidated Staffing</h2>
                 <p class="card-desc" data-i18n="strengthDesc">
-                  Filled once per department. Choose whether the department is Grant or Non-Grant, then enter the
-                  number of students, practical batches, and the non-teaching staff available and required.
+                  Enter Grant and Non-Grant student numbers together for each class alongside one consolidated Non-Teaching Staff section for the department. Partial entries autosave as a draft.
                 </p>
               </div>
             </div>
-            <span id="strengthStatusPill" class="limits-pill hidden"></span>
+            <div class="strength-header-pills">
+              <span id="draftAutosaveStatus" class="autosave-indicator hidden"></span>
+              <span id="strengthStatusPill" class="limits-pill hidden"></span>
+            </div>
           </div>
 
           <div class="card-body">
@@ -167,7 +262,7 @@
               <p data-i18n="strengthSelectPrompt">Select the HOD and Department above to enter student strength.</p>
             </div>
 
-            <!-- Saved summary (read-only) -->
+            <!-- Saved summary (read-only; ratio intentionally omitted from UI/drafts) -->
             <div id="strengthSummary" class="hidden">
               <p id="strengthSavedNote" class="field-hint strength-saved-note"></p>
               <div class="table-wrap">
@@ -176,77 +271,67 @@
               <div id="strengthSummaryTotals" class="strength-totals"></div>
               <div class="form-actions">
                 <button type="button" class="btn-secondary" onclick="openStrengthEditor()" data-i18n="strengthEditBtn">
-                  Update figures…
+                  Edit / Update Figures...
                 </button>
               </div>
             </div>
 
-            <!-- Editor -->
+            <!-- Consolidated Editor (Grant & Non-Grant simultaneously + Single Consolidated Staff) -->
             <div id="strengthEditor" class="hidden">
               <div id="strengthFirstTimeNote" class="status-banner info hidden">
                 <div class="alert-content">
-                  <strong data-i18n="strengthFirstTimeTitle">First time for this department</strong>
+                  <strong data-i18n="strengthFirstTimeTitle">Department Strength Entry</strong>
                   <p data-i18n="strengthFirstTimeMsg">
-                    Please save the student strength once before entering employee work distribution.
+                    Enter Grant and Non-Grant student counts below, save a partial draft anytime, or finalize before adding employee work distribution.
                   </p>
                 </div>
               </div>
 
-              <fieldset class="funding-fieldset">
-                <legend>
-                  <span data-i18n="fundingTypeLabel">Department Type</span>
-                  <span class="req">*</span>
-                </legend>
-                <div class="funding-toggle" role="radiogroup" aria-describedby="err-str-fundingType">
-                  <label class="funding-option" for="fundingGrantRadio">
-                    <input type="radio" id="fundingGrantRadio" name="fundingType" value="GRANT" />
-                    <span data-i18n="colGrant">Grant</span>
-                  </label>
-                  <label class="funding-option" for="fundingNonGrantRadio">
-                    <input type="radio" id="fundingNonGrantRadio" name="fundingType" value="NONGRANT" />
-                    <span data-i18n="colNonGrant">Non-Grant</span>
-                  </label>
-                </div>
-                <small class="field-error" id="err-str-fundingType" aria-live="polite"></small>
-              </fieldset>
+              <div id="strengthGrid" class="strength-grid" role="group" aria-labelledby="strengthGridCaption">
+                <p id="strengthGridCaption" class="sr-only" data-i18n="strengthTitle">Department Student Strength &amp; Consolidated Staffing</p>
+              </div>
 
               <label class="checkbox-label strength-practicals-toggle" for="hasPracticalsCheck">
                 <input type="checkbox" id="hasPracticalsCheck" name="hasPracticals" />
-                <span data-i18n="hasPracticalsLabel">This department has practical batches</span>
+                <span data-i18n="hasPracticalsLabel">This department conducts practical batches (optional batch count &amp; strength)</span>
               </label>
 
-              <p id="fundingChooseHint" class="field-hint" data-i18n="fundingChooseHint">
-                Choose Grant or Non-Grant above to enter student numbers.
-              </p>
+              <div id="practicalsGrid" class="strength-grid hidden"></div>
 
-              <div id="strengthGrid" class="strength-grid" role="group" aria-labelledby="strengthGridCaption">
-                <p id="strengthGridCaption" class="sr-only" data-i18n="strengthTitle">Department Student Strength &amp; Staffing</p>
-              </div>
-
-              <div class="form-grid strength-staff-grid">
-                <div class="form-field">
-                  <label for="staffAvailableInput">
-                    <span data-i18n="staffAvailableLabel">Non-Teaching Staff Available</span>
-                    <span class="req">*</span>
-                  </label>
-                  <input id="staffAvailableInput" name="staffAvailable" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6"
-                    autocomplete="off" placeholder="0" />
-                  <small class="field-hint" id="staffAvailableHint"></small>
-                  <small class="field-error" id="err-str-staffAvailable" aria-live="polite"></small>
-                </div>
-                <div class="form-field">
-                  <label for="additionalStaffInput">
-                    <span data-i18n="additionalStaffLabel">Additional Staff Required to Manage This Section</span>
-                    <span class="req">*</span>
-                  </label>
-                  <input id="additionalStaffInput" name="additionalStaffRequired" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6"
-                    autocomplete="off" placeholder="0" />
-                  <small class="field-hint" data-i18n="additionalStaffHint">Enter 0 if no extra staff is needed.</small>
-                  <small class="field-error" id="err-str-additionalStaff" aria-live="polite"></small>
-                </div>
-                <div class="form-field form-field-wide">
-                  <label for="strengthRemarksInput" data-i18n="strengthRemarksLabel">Remarks (Optional)</label>
-                  <textarea id="strengthRemarksInput" name="strengthRemarks" rows="2" maxlength="500"></textarea>
+              <div class="consolidated-staff-box">
+                <h3 class="consolidated-staff-heading" data-i18n="consolidatedStaffHeading">
+                  Consolidated Non-Teaching Staff (Entire Department)
+                </h3>
+                <div class="form-grid form-grid-3 strength-staff-grid">
+                  <div class="form-field">
+                    <label for="staffAvailableInput">
+                      <span data-i18n="staffAvailableLabel">Non-Teaching Staff Available</span>
+                      <span class="req">*</span>
+                    </label>
+                    <input id="staffAvailableInput" name="staffAvailable" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+                      autocomplete="off" placeholder="0" />
+                    <small class="field-hint" id="staffAvailableHint"></small>
+                    <small class="field-error" id="err-str-staffAvailable" aria-live="polite"></small>
+                  </div>
+                  <div class="form-field">
+                    <label for="additionalStaffInput">
+                      <span data-i18n="additionalStaffLabel">Additional Staff Required</span>
+                      <span class="req">*</span>
+                    </label>
+                    <input id="additionalStaffInput" name="additionalStaffRequired" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+                      autocomplete="off" placeholder="0" />
+                    <small class="field-hint" data-i18n="additionalStaffHint">Enter 0 if no extra staff is needed.</small>
+                    <small class="field-error" id="err-str-additionalStaff" aria-live="polite"></small>
+                  </div>
+                  <div class="form-field">
+                    <label for="totalStaffPlannedDisplay" data-i18n="totalConsolidatedStaffLabel">Total Consolidated Staff</label>
+                    <input id="totalStaffPlannedDisplay" type="text" class="total-readonly compact-readonly" value="0" readonly tabindex="-1" />
+                    <small class="field-hint" data-i18n="totalStaffHint">Available + Additional Required</small>
+                  </div>
+                  <div class="form-field form-field-wide-3">
+                    <label for="strengthRemarksInput" data-i18n="strengthRemarksLabel">Remarks (Optional)</label>
+                    <textarea id="strengthRemarksInput" name="strengthRemarks" rows="2" maxlength="500"></textarea>
+                  </div>
                 </div>
               </div>
 
@@ -257,9 +342,13 @@
                   data-i18n="strengthCancelBtn">
                   Cancel
                 </button>
+                <button type="button" id="strengthDraftBtn" class="btn-secondary" onclick="saveStrengthDraft(false)"
+                  data-i18n="saveDraftBtn">
+                  Save Draft
+                </button>
                 <button type="button" id="strengthSaveBtn" class="btn-primary" onclick="saveStrength()">
                   <span id="strengthSaveSpinner" class="spinner hidden" aria-hidden="true"></span>
-                  <span id="strengthSaveText" data-i18n="strengthSaveBtn">Save Student Strength</span>
+                  <span id="strengthSaveText" data-i18n="strengthSaveBtn">Save &amp; Finalize Strength</span>
                 </button>
               </div>
             </div>
@@ -554,6 +643,24 @@
         Sir Parashurambhau College, Pune &bull; Non-Teaching Staff Work Distribution Portal
       </p>
     </footer>
+  </div>
+
+  <!-- Read-only View Department Summary Modal (No Student-Staff Ratio shown in UI/Draft view) -->
+  <div id="deptViewModal" class="dept-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="deptModalTitle">
+    <div class="dept-modal-card">
+      <div class="card-header">
+        <div>
+          <h2 id="deptModalTitle">Department Details</h2>
+          <p id="deptModalSub" class="card-desc"></p>
+        </div>
+        <button type="button" class="alert-close" onclick="closeDeptViewModal()" aria-label="Close">&times;</button>
+      </div>
+      <div id="deptModalBody" class="card-body"></div>
+      <div class="dept-modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeDeptViewModal()" data-i18n="closeModalBtn">Close</button>
+        <button type="button" id="deptModalResumeBtn" class="btn-primary" data-i18n="actionContinue">Continue Filling</button>
+      </div>
+    </div>
   </div>
 
   <!-- Hidden Multi-Page Department PDF Print Container -->
