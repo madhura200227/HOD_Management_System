@@ -315,11 +315,36 @@ function ensureConfigSheet_(ss) {
  * plus administrative/section tabs present in the employee sheet.
  * @private
  */
+function computeDefaultHodPinMap_(seedRows) {
+  var names = {};
+  var order = [];
+  for (var i = 0; i < seedRows.length; i++) {
+    if (String(seedRows[i][8] || 'TRUE').trim().toUpperCase() === 'FALSE') continue;
+    var n = normalizeSpaces_(seedRows[i][2]);
+    if (n && !names[n]) {
+      names[n] = true;
+      order.push(n);
+    }
+  }
+  order.sort(function(a, b) { return a.localeCompare(b); });
+  var map = {};
+  for (var j = 0; j < order.length; j++) {
+    map[order[j]] = String(4101 + j);
+  }
+  return map;
+}
+
+/**
+ * Ensures HOD_Department_Map exists and seeds rows with HOD_PINs right beside HOD_Name,
+ * preserving custom rows and admin-edited PINs cleanly.
+ * @private
+ */
 function ensureHodMapSheet_(ss, forceReset) {
   var headers = [
     'Mapping_ID',
     'Sr_No',
     'HOD_Name',
+    'HOD_PINs',
     'HOD_Role_Designation',
     'Department_Name',
     'Department_Name_MR',
@@ -329,12 +354,49 @@ function ensureHodMapSheet_(ss, forceReset) {
   ];
   var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.HOD_MAP, headers, '#7A1C24');
   var seedRows = getHodSeedData_();
+  var defaultPins = computeDefaultHodPinMap_(seedRows);
 
-  if (sheet.getLastRow() > 1 && !forceReset) {
-    // Sync updated seed entries (Prof. Dr. promotions, C.O.E, Economics HOD) while preserving custom rows
+  // Read any existing admin-edited PINs from HOD_Department_Map or HOD_Credentials before rebuilding
+  var existingPinByHod = {};
+  var credSheet = ss.getSheetByName(SHEET_NAMES.HOD_CREDENTIALS);
+  if (credSheet && credSheet.getLastRow() > 1) {
+    var cVals = credSheet.getDataRange().getValues();
+    for (var c = 1; c < cVals.length; c++) {
+      var cHod = normalizeSpaces_(cVals[c][1]);
+      var cPin = String(cVals[c][4] === undefined || cVals[c][4] === null ? '' : cVals[c][4]).replace(/^'/, '').trim();
+      if (cHod && cPin) existingPinByHod[cHod] = cPin;
+    }
+  }
+
+  var existing = sheet.getLastRow() > 1 ? sheet.getDataRange().getValues() : [];
+  var existingHeaders = sheet.getLastColumn() > 0 ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(normalizeSpaces_) : [];
+  var eIdx = {};
+  for (var eh = 0; eh < existingHeaders.length; eh++) {
+    if (existingHeaders[eh]) eIdx[existingHeaders[eh]] = eh;
+  }
+  var ePinCol = eIdx.HOD_PINs !== undefined ? eIdx.HOD_PINs : (eIdx.HOD_PIN !== undefined ? eIdx.HOD_PIN : -1);
+  if (ePinCol >= 0) {
+    var eHodCol = eIdx.HOD_Name !== undefined ? eIdx.HOD_Name : 2;
+    for (var p = 1; p < existing.length; p++) {
+      var pHod = normalizeSpaces_(existing[p][eHodCol]);
+      var pVal = String(existing[p][ePinCol] === undefined || existing[p][ePinCol] === null ? '' : existing[p][ePinCol]).replace(/^'/, '').trim();
+      if (pHod && pVal) existingPinByHod[pHod] = pVal;
+    }
+  }
+
+  var expandedSeeds = [];
+  for (var s = 0; s < seedRows.length; s++) {
+    var sr = seedRows[s];
+    var pinVal = existingPinByHod[sr[2]] || defaultPins[sr[2]] || String(4101 + s);
+    expandedSeeds.push([
+      sr[0], sr[1], sr[2], "'" + pinVal, sr[3], sr[4], sr[5], sr[6], sr[7], sr[8]
+    ]);
+  }
+
+  if (existing.length > 1 && !forceReset) {
     var seedById = {};
-    for (var s = 0; s < seedRows.length; s++) {
-      seedById[seedRows[s][0]] = seedRows[s];
+    for (var sb = 0; sb < expandedSeeds.length; sb++) {
+      seedById[expandedSeeds[sb][0]] = expandedSeeds[sb];
     }
     var removedIds = {
       'HOD-008': true,
@@ -342,28 +404,54 @@ function ensureHodMapSheet_(ss, forceReset) {
       'HOD-010': true,
       'HOD-011': true
     };
-    var existing = sheet.getDataRange().getValues();
-    var seenIds = {};
     var customRows = [];
+    var hasPinHeader = ePinCol >= 0;
 
     for (var i = 1; i < existing.length; i++) {
-      var id = normalizeSpaces_(existing[i][0]);
-      if (!id) continue;
-      seenIds[id] = true;
-      if (removedIds[id] || seedById[id]) continue;
-      customRows.push(existing[i]);
+      var er = existing[i];
+      var id = normalizeSpaces_(er[0]);
+      if (!id || removedIds[id] || seedById[id]) continue;
+      if (hasPinHeader) {
+        var r2 = er.slice(0, headers.length);
+        while (r2.length < headers.length) r2.push('');
+        var custHod = normalizeSpaces_(r2[2]);
+        var custPin = String(r2[ePinCol] || '').replace(/^'/, '').trim() || existingPinByHod[custHod] || String(4150 + customRows.length);
+        r2[3] = "'" + custPin;
+        customRows.push(r2);
+      } else {
+        var cName = normalizeSpaces_(er[2]);
+        var cPin2 = existingPinByHod[cName] || String(4150 + customRows.length);
+        customRows.push([er[0], er[1], er[2], "'" + cPin2, er[3], er[4], er[5], er[6], er[7], er[8]]);
+      }
     }
 
-    var finalRows = seedRows.concat(customRows);
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).clearContent();
+    var finalRows = expandedSeeds.concat(customRows);
+    sheet.clearContents();
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.getRange(1, 1, 1, headers.length)
+      .setFontWeight('bold')
+      .setBackground('#7A1C24')
+      .setFontColor('#FFFFFF')
+      .setWrap(true)
+      .setVerticalAlignment('middle');
+    sheet.setFrozenRows(1);
+    sheet.setRowHeight(1, 32);
     sheet.getRange(2, 1, finalRows.length, headers.length).setValues(finalRows);
+    sheet.autoResizeColumns(1, headers.length);
     return sheet;
   }
 
-  if (forceReset && sheet.getLastRow() > 1) {
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).clearContent();
-  }
-  sheet.getRange(2, 1, seedRows.length, headers.length).setValues(seedRows);
+  sheet.clearContents();
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  sheet.getRange(1, 1, 1, headers.length)
+    .setFontWeight('bold')
+    .setBackground('#7A1C24')
+    .setFontColor('#FFFFFF')
+    .setWrap(true)
+    .setVerticalAlignment('middle');
+  sheet.setFrozenRows(1);
+  sheet.setRowHeight(1, 32);
+  sheet.getRange(2, 1, expandedSeeds.length, headers.length).setValues(expandedSeeds);
   sheet.autoResizeColumns(1, headers.length);
   return sheet;
 }
@@ -595,21 +683,41 @@ function ensureHodCredentialsSheet_(ss) {
   ];
   var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.HOD_CREDENTIALS, headers, '#1E3A5F');
   var hodSheet = ss.getSheetByName(SHEET_NAMES.HOD_MAP);
-  var hodRows = hodSheet && hodSheet.getLastRow() > 1 ? hodSheet.getDataRange().getValues().slice(1) : getHodSeedData_();
+  var hodRows = [];
+  var hIdx = { name: 2, pin: -1, role: 3, dept: 4, active: 8 };
+  if (hodSheet && hodSheet.getLastRow() > 1) {
+    var rawHodAll = hodSheet.getDataRange().getValues();
+    var hHeads = rawHodAll[0].map(normalizeSpaces_);
+    var hMap = {};
+    for (var hh = 0; hh < hHeads.length; hh++) {
+      if (hHeads[hh]) hMap[hHeads[hh]] = hh;
+    }
+    hIdx.name = hMap.HOD_Name !== undefined ? hMap.HOD_Name : 2;
+    hIdx.pin = hMap.HOD_PINs !== undefined ? hMap.HOD_PINs : (hMap.HOD_PIN !== undefined ? hMap.HOD_PIN : -1);
+    hIdx.role = hMap.HOD_Role_Designation !== undefined ? hMap.HOD_Role_Designation : (hIdx.pin >= 0 ? 4 : 3);
+    hIdx.dept = hMap.Department_Name !== undefined ? hMap.Department_Name : (hIdx.pin >= 0 ? 5 : 4);
+    hIdx.active = hMap.Is_Active !== undefined ? hMap.Is_Active : (hIdx.pin >= 0 ? 9 : 8);
+    hodRows = rawHodAll.slice(1);
+  } else {
+    hodRows = getHodSeedData_();
+  }
 
   // Build unique active HOD directory
   var hodGroups = {};
   var hodOrder = [];
   for (var i = 0; i < hodRows.length; i++) {
     var r = hodRows[i];
-    if (String(r[8] || 'TRUE').trim().toUpperCase() === 'FALSE') continue;
-    var name = normalizeSpaces_(r[2]);
-    var role = normalizeSpaces_(r[3]);
-    var dept = normalizeSpaces_(r[4]);
+    if (String(r[hIdx.active] || 'TRUE').trim().toUpperCase() === 'FALSE') continue;
+    var name = normalizeSpaces_(r[hIdx.name]);
+    var pinInMap = hIdx.pin >= 0 ? String(r[hIdx.pin] === undefined || r[hIdx.pin] === null ? '' : r[hIdx.pin]).replace(/^'/, '').trim() : '';
+    var role = normalizeSpaces_(r[hIdx.role]);
+    var dept = normalizeSpaces_(r[hIdx.dept]);
     if (!name) continue;
     if (!hodGroups[name]) {
-      hodGroups[name] = { name: name, role: role, depts: [] };
+      hodGroups[name] = { name: name, role: role, pin: pinInMap, depts: [] };
       hodOrder.push(name);
+    } else if (!hodGroups[name].pin && pinInMap) {
+      hodGroups[name].pin = pinInMap;
     }
     if (dept && hodGroups[name].depts.indexOf(dept) === -1) {
       hodGroups[name].depts.push(dept);
@@ -621,22 +729,31 @@ function ensureHodCredentialsSheet_(ss) {
   var existingByHod = {};
   for (var e = 1; e < existingVals.length; e++) {
     var hName = normalizeSpaces_(existingVals[e][1]);
-    if (hName) existingByHod[hName] = true;
+    if (hName) existingByHod[hName] = e + 1;
   }
 
   var toAppend = [];
   for (var h = 0; h < hodOrder.length; h++) {
     var hodName = hodOrder[h];
-    if (existingByHod[hodName]) continue;
     var info = hodGroups[hodName];
+    var resolvedPin = info.pin || String(4101 + h);
+    if (existingByHod[hodName]) {
+      if (info.pin) {
+        var rNum = existingByHod[hodName];
+        var curCredPin = String(existingVals[rNum - 1][4] || '').replace(/^'/, '').trim();
+        if (curCredPin !== info.pin) {
+          sheet.getRange(rNum, 5).setValue("'" + info.pin);
+        }
+      }
+      continue;
+    }
     var credId = 'HODAUTH-' + String(h + 1).padStart(3, '0');
-    var defaultPin = String(4101 + h);
     toAppend.push([
       credId,
       info.name,
       info.role,
       info.depts.join(', '),
-      "'" + defaultPin,
+      "'" + resolvedPin,
       '',
       '',
       'TRUE'
@@ -916,9 +1033,17 @@ function buildDepartmentAliasLookup_(ss) {
   if (!sheet || sheet.getLastRow() <= 1) return lookup;
 
   var rows = sheet.getDataRange().getValues();
+  var headers = rows[0].map(normalizeSpaces_);
+  var idx = {};
+  for (var h = 0; h < headers.length; h++) {
+    if (headers[h]) idx[headers[h]] = h;
+  }
+  var deptCol = idx.Department_Name !== undefined ? idx.Department_Name : 4;
+  var aliasCol = idx.Sheet_Department_Aliases !== undefined ? idx.Sheet_Department_Aliases : 6;
+
   for (var i = 1; i < rows.length; i++) {
-    var canonical = normalizeSpaces_(rows[i][4]);
-    var aliases = String(rows[i][6] || '').split(',');
+    var canonical = normalizeSpaces_(rows[i][deptCol]);
+    var aliases = String(rows[i][aliasCol] || '').split(',');
     if (canonical) {
       lookup[canonical.toLowerCase()] = canonical;
     }

@@ -820,27 +820,43 @@ function readHodMappingsDirect_(ss) {
   if (!sheet || sheet.getLastRow() <= 1) return list;
 
   var values = sheet.getDataRange().getValues();
+  var headers = values[0].map(normalizeSpaces_);
+  var idx = {};
+  for (var h = 0; h < headers.length; h++) {
+    if (headers[h]) idx[headers[h]] = h;
+  }
+  var hasPin = idx.HOD_PINs !== undefined || idx.HOD_PIN !== undefined;
+  var cId = idx.Mapping_ID !== undefined ? idx.Mapping_ID : 0;
+  var cSr = idx.Sr_No !== undefined ? idx.Sr_No : 1;
+  var cHod = idx.HOD_Name !== undefined ? idx.HOD_Name : 2;
+  var cRole = idx.HOD_Role_Designation !== undefined ? idx.HOD_Role_Designation : (hasPin ? 4 : 3);
+  var cDept = idx.Department_Name !== undefined ? idx.Department_Name : (hasPin ? 5 : 4);
+  var cDeptMr = idx.Department_Name_MR !== undefined ? idx.Department_Name_MR : (hasPin ? 6 : 5);
+  var cAlias = idx.Sheet_Department_Aliases !== undefined ? idx.Sheet_Department_Aliases : (hasPin ? 7 : 6);
+  var cGroup = idx.Authority_Group !== undefined ? idx.Authority_Group : (hasPin ? 8 : 7);
+  var cActive = idx.Is_Active !== undefined ? idx.Is_Active : (hasPin ? 9 : 8);
+
   for (var i = 1; i < values.length; i++) {
     var row = values[i];
-    var isActive = String(row[8] || 'TRUE').trim().toUpperCase() !== 'FALSE';
+    var isActive = String(row[cActive] || 'TRUE').trim().toUpperCase() !== 'FALSE';
     if (!isActive) continue;
 
-    var hodName = normalizeSpaces_(row[2]);
-    var department = normalizeSpaces_(row[4]);
+    var hodName = normalizeSpaces_(row[cHod]);
+    var department = normalizeSpaces_(row[cDept]);
     if (!hodName || !department) continue;
 
     list.push({
-      mappingId: normalizeSpaces_(row[0]),
-      srNo: normalizeSpaces_(row[1]),
+      mappingId: normalizeSpaces_(row[cId]),
+      srNo: normalizeSpaces_(row[cSr]),
       hodName: hodName,
-      hodRole: normalizeSpaces_(row[3]),
+      hodRole: normalizeSpaces_(row[cRole]),
       department: department,
-      departmentMr: normalizeSpaces_(row[5]) || department,
-      aliases: String(row[6] || '')
+      departmentMr: normalizeSpaces_(row[cDeptMr]) || department,
+      aliases: String(row[cAlias] || '')
         .split(',')
         .map(function(s) { return normalizeSpaces_(s); })
         .filter(Boolean),
-      authorityGroup: normalizeSpaces_(row[7])
+      authorityGroup: normalizeSpaces_(row[cGroup])
     });
   }
   return list;

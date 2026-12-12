@@ -2072,28 +2072,44 @@ function readHodMappingsDirect_(ss) {
   if (!sheet || sheet.getLastRow() <= 1) return list;
 
   var values = sheet.getDataRange().getValues();
+  var headers = values[0].map(normalizeSpaces_);
+  var idx = {};
+  for (var h = 0; h < headers.length; h++) {
+    if (headers[h]) idx[headers[h]] = h;
+  }
+  var hasPin = idx.HOD_PINs !== undefined || idx.HOD_PIN !== undefined;
+  var cId = idx.Mapping_ID !== undefined ? idx.Mapping_ID : 0;
+  var cSr = idx.Sr_No !== undefined ? idx.Sr_No : 1;
+  var cHod = idx.HOD_Name !== undefined ? idx.HOD_Name : 2;
+  var cRole = idx.HOD_Role_Designation !== undefined ? idx.HOD_Role_Designation : (hasPin ? 4 : 3);
+  var cDept = idx.Department_Name !== undefined ? idx.Department_Name : (hasPin ? 5 : 4);
+  var cDeptMr = idx.Department_Name_MR !== undefined ? idx.Department_Name_MR : (hasPin ? 6 : 5);
+  var cAlias = idx.Sheet_Department_Aliases !== undefined ? idx.Sheet_Department_Aliases : (hasPin ? 7 : 6);
+  var cGroup = idx.Authority_Group !== undefined ? idx.Authority_Group : (hasPin ? 8 : 7);
+  var cActive = idx.Is_Active !== undefined ? idx.Is_Active : (hasPin ? 9 : 8);
+
   for (var i = 1; i < values.length; i++) {
     var row = values[i];
-    var isActive = String(row[8] || 'TRUE').trim().toUpperCase() !== 'FALSE';
+    var isActive = String(row[cActive] || 'TRUE').trim().toUpperCase() !== 'FALSE';
     if (!isActive) continue;
 
-    var hodName = normalizeSpaces_(row[2]);
-    var department = normalizeSpaces_(row[4]);
+    var hodName = normalizeSpaces_(row[cHod]);
+    var department = normalizeSpaces_(row[cDept]);
     if (!hodName || !department) continue;
 
     list.push({
-      mappingId: normalizeSpaces_(row[0]),
-      srNo: normalizeSpaces_(row[1]),
-      deptCode: getDepartmentCode_(department, row[0]),
+      mappingId: normalizeSpaces_(row[cId]),
+      srNo: normalizeSpaces_(row[cSr]),
+      deptCode: getDepartmentCode_(department, row[cId]),
       hodName: hodName,
-      hodRole: normalizeSpaces_(row[3]),
+      hodRole: normalizeSpaces_(row[cRole]),
       department: department,
-      departmentMr: normalizeSpaces_(row[5]) || department,
-      aliases: String(row[6] || '')
+      departmentMr: normalizeSpaces_(row[cDeptMr]) || department,
+      aliases: String(row[cAlias] || '')
         .split(',')
         .map(function(s) { return normalizeSpaces_(s); })
         .filter(Boolean),
-      authorityGroup: normalizeSpaces_(row[7])
+      authorityGroup: normalizeSpaces_(row[cGroup])
     });
   }
   list.sort(function(a, b) {
@@ -2447,6 +2463,29 @@ function getSafeActiveUserEmail_() {
  * @private
  */
 function readHodCredentialsDirect_(ss) {
+  // Also read live HOD_PINs right beside HOD_Name in HOD_Department_Map so direct edits take effect immediately
+  var pinFromMapByHod = {};
+  var hodMapSheet = ss.getSheetByName(SHEET_NAMES.HOD_MAP);
+  if (hodMapSheet && hodMapSheet.getLastRow() > 1) {
+    var mVals = hodMapSheet.getDataRange().getValues();
+    var mHeaders = mVals[0].map(normalizeSpaces_);
+    var mIdx = {};
+    for (var mh = 0; mh < mHeaders.length; mh++) {
+      if (mHeaders[mh]) mIdx[mHeaders[mh]] = mh;
+    }
+    var mPinCol = mIdx.HOD_PINs !== undefined ? mIdx.HOD_PINs : (mIdx.HOD_PIN !== undefined ? mIdx.HOD_PIN : -1);
+    if (mPinCol >= 0) {
+      var mHodCol = mIdx.HOD_Name !== undefined ? mIdx.HOD_Name : 2;
+      for (var mr = 1; mr < mVals.length; mr++) {
+        var mHod = normalizeSpaces_(mVals[mr][mHodCol]);
+        var mPin = String(mVals[mr][mPinCol] === null || mVals[mr][mPinCol] === undefined ? '' : mVals[mr][mPinCol]).replace(/^'/, '').trim();
+        if (mHod && mPin && !pinFromMapByHod[mHod.toLowerCase()]) {
+          pinFromMapByHod[mHod.toLowerCase()] = mPin;
+        }
+      }
+    }
+  }
+
   var sheet = ensureHodCredentialsSheet_(ss);
   var list = [];
   if (!sheet || sheet.getLastRow() <= 1) return list;
@@ -2468,10 +2507,12 @@ function readHodCredentialsDirect_(ss) {
     var hodName = normalizeSpaces_(row[hodIdx]);
     if (!hodName) continue;
     var activeVal = String(row[activeIdx] === undefined || row[activeIdx] === '' ? 'TRUE' : row[activeIdx]).trim().toUpperCase();
+    var credPin = String(row[pinIdx] === null || row[pinIdx] === undefined ? '' : row[pinIdx]).replace(/^'/, '').trim();
+    var livePin = pinFromMapByHod[hodName.toLowerCase()] || credPin;
     list.push({
       rowIndex: r + 1,
       hodName: hodName,
-      accessPin: String(row[pinIdx] === null || row[pinIdx] === undefined ? '' : row[pinIdx]).replace(/^'/, '').trim(),
+      accessPin: livePin,
       authorizedEmail: normalizeSpaces_(row[emailIdx]).toLowerCase(),
       isActive: activeVal !== 'FALSE' && activeVal !== 'NO' && activeVal !== '0'
     });

@@ -264,10 +264,22 @@ function ensureHodMapSheet_(ss, forceReset) {
   var seedRows = getHodSeedData_();
 
   if (sheet.getLastRow() > 1 && !forceReset) {
-    // Sync updated seed entries (Prof. Dr. promotions, C.O.E, Economics HOD) while preserving custom rows
+    var existing = sheet.getDataRange().getValues();
+    var eHeaders = existing[0].map(normalizeSpaces_);
+    var hasPinCol = eHeaders.indexOf('HOD_PINs') !== -1 || eHeaders.indexOf('HOD_PIN') !== -1;
+    var targetHeaders = hasPinCol ? eHeaders : headers;
     var seedById = {};
     for (var s = 0; s < seedRows.length; s++) {
-      seedById[seedRows[s][0]] = seedRows[s];
+      var sr = seedRows[s].slice();
+      if (hasPinCol) {
+        var existingRowMatch = null;
+        for (var ex = 1; ex < existing.length; ex++) {
+          if (normalizeSpaces_(existing[ex][0]) === sr[0]) { existingRowMatch = existing[ex]; break; }
+        }
+        var pinVal = existingRowMatch ? existingRowMatch[3] : '';
+        sr = [sr[0], sr[1], sr[2], pinVal, sr[3], sr[4], sr[5], sr[6], sr[7], sr[8]];
+      }
+      seedById[sr[0]] = sr;
     }
     var removedIds = {
       'HOD-008': true,
@@ -275,21 +287,24 @@ function ensureHodMapSheet_(ss, forceReset) {
       'HOD-010': true,
       'HOD-011': true
     };
-    var existing = sheet.getDataRange().getValues();
-    var seenIds = {};
+    var finalSeedRows = [];
+    for (var fsIdx = 0; fsIdx < seedRows.length; fsIdx++) {
+      finalSeedRows.push(seedById[seedRows[fsIdx][0]]);
+    }
     var customRows = [];
 
     for (var i = 1; i < existing.length; i++) {
       var id = normalizeSpaces_(existing[i][0]);
       if (!id) continue;
-      seenIds[id] = true;
       if (removedIds[id] || seedById[id]) continue;
-      customRows.push(existing[i]);
+      var cr = existing[i].slice(0, targetHeaders.length);
+      while (cr.length < targetHeaders.length) cr.push('');
+      customRows.push(cr);
     }
 
-    var finalRows = seedRows.concat(customRows);
+    var finalRows = finalSeedRows.concat(customRows);
     sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).clearContent();
-    sheet.getRange(2, 1, finalRows.length, headers.length).setValues(finalRows);
+    sheet.getRange(2, 1, finalRows.length, targetHeaders.length).setValues(finalRows);
     return sheet;
   }
 
@@ -608,9 +623,17 @@ function buildDepartmentAliasLookup_(ss) {
   if (!sheet || sheet.getLastRow() <= 1) return lookup;
 
   var rows = sheet.getDataRange().getValues();
+  var headers = rows[0].map(normalizeSpaces_);
+  var idx = {};
+  for (var h = 0; h < headers.length; h++) {
+    if (headers[h]) idx[headers[h]] = h;
+  }
+  var deptCol = idx.Department_Name !== undefined ? idx.Department_Name : 4;
+  var aliasCol = idx.Sheet_Department_Aliases !== undefined ? idx.Sheet_Department_Aliases : 6;
+
   for (var i = 1; i < rows.length; i++) {
-    var canonical = normalizeSpaces_(rows[i][4]);
-    var aliases = String(rows[i][6] || '').split(',');
+    var canonical = normalizeSpaces_(rows[i][deptCol]);
+    var aliases = String(rows[i][aliasCol] || '').split(',');
     if (canonical) {
       lookup[canonical.toLowerCase()] = canonical;
     }
