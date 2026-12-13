@@ -985,9 +985,38 @@ function isNovember2026Entry_(tsVal) {
 /**
  * Maps raw employee designation + department to one of the 6 PDF work categories.
  */
+/**
+ * Lab / science departments. A Peon or Clerk posted in one of these departments does the lab work
+ * (Peon -> Lab Attendant duties, Clerk -> Lab Assistant duties); their designation label stays unchanged.
+ * Office / administrative peons and clerks outside these departments keep their original categories.
+ */
+var LAB_DEPARTMENTS = [
+  'botany',
+  'chemistry',
+  'computer science',
+  'electronics',
+  'geography',
+  'mathematics',
+  'physics',
+  'psychology',
+  'zoology',
+  'biotechnology',
+  'microbiology',
+  'statistics'
+];
+
 function mapDesignationToCategory_(rawDesignation, department) {
   var d = normalizeSpaces_(rawDesignation).toLowerCase();
   var dept = normalizeSpaces_(department).toLowerCase();
+  var isLabDept = LAB_DEPARTMENTS.indexOf(dept) !== -1;
+
+  // Departmental Peon / Clerk in a lab department -> lab duties (label stays Peon / Clerk)
+  if (isLabDept && (d === 'peon' || d === 'office peon')) {
+    return 'Lab Attendant';
+  }
+  if (isLabDept && (d === 'clerk' || d === 'junior clerk' || d === 'senior clerk' || d === 'head clerk')) {
+    return 'Lab Assistant';
+  }
 
   if (
     d === 'peon' ||
