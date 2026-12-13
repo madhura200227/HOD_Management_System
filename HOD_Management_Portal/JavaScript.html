@@ -264,8 +264,8 @@
       finalLockLockedMsg: function (ts, hod) {
         return 'Permanently finalized & locked' + (ts ? ' on ' + ts : '') + (hod ? ' by ' + hod : '') + '. No further editing is possible.';
       },
-      deptPdfGateWait: 'Final Departmental PDF is disabled until departmental entries are completed and locked via "Final Submit & Lock Department".',
-      deptPdfGateReady: 'Department finalized & locked. Official Final Departmental PDF (with ratios & Page 1 HOD summary) is ready.'
+      deptPdfGateWait: 'Departmental PDF becomes available once Step 2 (Student Strength & Staffing) is saved.',
+      deptPdfGateReady: 'Departmental PDF (with ratios & Page 1 HOD summary) is ready. You can keep editing and download it again anytime.'
     },
     mr: {
       societyName: 'शिक्षण प्रसारक मंडळीचे',
@@ -415,8 +415,8 @@
       finalLockLockedMsg: function () {
         return 'कायमची अंतिम सबमिट व लॉक झाली आहे. कोणताही पुढील बदल शक्य नाही.';
       },
-      deptPdfGateWait: 'सर्व माहिती पूर्ण करून "अंतिम सबमिट व लॉक करा" केल्यानंतरच अंतिम विभाग पीडीएफ सुरू होईल.',
-      deptPdfGateReady: 'विभाग अंतिम लॉक झाला आहे. पान १ सारांश व गुणोत्तरासह अंतिम विभाग पीडीएफ डाउनलोड/प्रिंटसाठी तयार आहे.',
+      deptPdfGateWait: 'टप्पा २ (विद्यार्थी संख्या व कर्मचारी) जतन केल्यानंतर विभाग पीडीएफ उपलब्ध होईल.',
+      deptPdfGateReady: 'पान १ सारांश व गुणोत्तरासह विभाग पीडीएफ तयार आहे. आपण माहिती बदलून कधीही पुन्हा डाउनलोड करू शकता.',
       inTimeHint: 'उदा. 10:00 AM',
       outTimeHint: 'उदा. 05:30 PM',
       empSearchPlaceholder: 'नाव, बायोमेट्रिक क्रमांक, पदनाम किंवा विभागाने कर्मचारी शोधा...',
@@ -2207,16 +2207,17 @@
             });
           }
           var disableExcel = !selectedHod || APP_STATE.requiresLogin || (rows.length === 0 && !hasAnyHodStrength);
-          var disableDeptPdf = !selectedHod || APP_STATE.requiresLogin || !hasLockedDept;
+          // Department PDF is available as soon as Step 2 (student strength & staffing) is saved.
+          var disableDeptPdf = !selectedHod || APP_STATE.requiresLogin || !hasAnyHodStrength;
           if (pdfBtn) pdfBtn.disabled = disableDeptPdf;
           if (receiptDeptBtn) receiptDeptBtn.disabled = disableDeptPdf;
           if (printBtn) printBtn.disabled = disableDeptPdf;
           if (xlsBtn) xlsBtn.disabled = disableExcel;
           if (gateHint) {
             gateHint.textContent = selectedHod && !APP_STATE.requiresLogin
-              ? (hasLockedDept ? t('deptPdfGateReady') : t('deptPdfGateWait'))
+              ? (hasAnyHodStrength ? t('deptPdfGateReady') : t('deptPdfGateWait'))
               : '';
-            gateHint.style.color = hasLockedDept ? '#166534' : '#92400e';
+            gateHint.style.color = hasAnyHodStrength ? '#166534' : '#92400e';
           }
 
           if (!selectedHod) {

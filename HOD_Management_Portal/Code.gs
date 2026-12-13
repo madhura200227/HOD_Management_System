@@ -1027,13 +1027,13 @@ function getDepartmentPrintData(hodName, departmentFilter, academicYearFilter, s
     var config = readConfigMapDirect_(ss);
     var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
     var targetYear = normalizeSpaces_(academicYearFilter) || defaultYear;
-    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', targetYear, defaultYear, true);
+    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', targetYear, defaultYear, false);
 
     if (deptSummaries.length === 0) {
       return buildValidationError_(
         'NOT_FINALIZED',
-        'Final Departmental PDF is enabled only after completing all entries and clicking "Final Submit & Lock Department". Once locked, no further editing is possible.',
-        'सर्व माहिती पूर्ण करून "अंतिम सबमिट व लॉक करा" बटणावर क्लिक केल्यानंतरच अंतिम विभाग पीडीएफ सुरू होईल.'
+        'Departmental PDF is available once Step 2 (Student Strength & Staffing) is saved for this department.',
+        'या विभागाची टप्पा २ (विद्यार्थी संख्या व कर्मचारी) माहिती जतन केल्यानंतर विभाग पीडीएफ उपलब्ध होईल.'
       );
     }
 
@@ -2803,12 +2803,12 @@ function exportHodDepartmentPdf(hodName, departmentFilter, academicYear, session
     var config = readConfigMapDirect_(ss);
     var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
     var targetYear = normalizeSpaces_(academicYear) || defaultYear;
-    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', targetYear, defaultYear, true);
+    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', targetYear, defaultYear, false);
     if (deptSummaries.length === 0) {
       return buildValidationError_(
         'NOT_FINALIZED',
-        'Final Departmental PDF is enabled only after completing all entries and clicking "Final Submit & Lock Department". Once locked, no further editing is possible.',
-        'सर्व माहिती पूर्ण करून "अंतिम सबमिट व लॉक करा" केल्यानंतरच अंतिम विभाग पीडीएफ उपलब्ध होईल.'
+        'Departmental PDF is available once Step 2 (Student Strength & Staffing) is saved for this department.',
+        'या विभागाची टप्पा २ (विद्यार्थी संख्या व कर्मचारी) माहिती जतन केल्यानंतर विभाग पीडीएफ उपलब्ध होईल.'
       );
     }
 
