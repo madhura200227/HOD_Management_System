@@ -49,7 +49,7 @@
       empSignLabel: 'Employee Signature',
       hodSignLabel: 'Verified by HOD / Section Head',
       step1Title: 'Select Your Name',
-      step1Desc: 'Select your own name from the staff list. Your Department, Biometric Number, Designation and timings fill in automatically.',
+      step1Desc: 'Select your own name from the staff list. Your Department, Biometric Number and Designation fill in automatically. Enter your In Time and Out Time yourself.',
       deptLabel: 'Department',
       empLabel: 'Your Name',
       bioLabel: 'Biometric Number',
@@ -126,7 +126,7 @@
       empSignLabel: 'कर्मचाऱ्याची स्वाक्षरी',
       hodSignLabel: 'विभागप्रमुख / विभाग अधिकारी पडताळणी',
       step1Title: 'आपले नाव निवडा',
-      step1Desc: 'कर्मचारी यादीतून आपले नाव निवडा. आपला विभाग, बायोमेट्रिक क्रमांक, पदनाम व वेळ आपोआप भरले जातील.',
+      step1Desc: 'कर्मचारी यादीतून आपले नाव निवडा. आपला विभाग, बायोमेट्रिक क्रमांक व पदनाम आपोआप भरले जातील. कामावर येण्याची व जाण्याची वेळ स्वतः भरा.',
       deptLabel: 'विभाग',
       empLabel: 'आपले नाव',
       bioLabel: 'बायोमेट्रिक क्रमांक',
@@ -441,8 +441,9 @@
     desigSel.appendChild(makeOption(emp.rawDesignation, emp.rawDesignation));
     desigSel.value = emp.rawDesignation;
 
-    document.getElementById('inTimeInput').value = emp.inTime || '';
-    document.getElementById('outTimeInput').value = emp.outTime || '';
+    // In / Out time must be entered by the staff member every time (never pre-filled from the sheet).
+    document.getElementById('inTimeInput').value = '';
+    document.getElementById('outTimeInput').value = '';
     clearFieldError('inTime');
     clearFieldError('outTime');
 

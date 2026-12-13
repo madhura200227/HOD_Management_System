@@ -890,7 +890,8 @@ function readEmployeesDirect_(ss) {
     var rawDesig = normalizeSpaces_(row[5]);
     if (!empName || !dept) continue;
 
-    var workCategory = normalizeSpaces_(row[6]) || mapDesignationToCategory_(rawDesig, dept);
+    // Person override wins (applies even before the next Employee_Master sync)
+    var workCategory = PERSON_CATEGORY_OVERRIDES[bio] || normalizeSpaces_(row[6]) || resolveWorkCategory_(bio, rawDesig, dept);
     list.push({
       employeeRecordId: normalizeSpaces_(row[0]),
       employeeName: empName,

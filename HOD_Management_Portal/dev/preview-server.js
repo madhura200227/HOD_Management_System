@@ -6,7 +6,7 @@
  * Runs the real Code.gs + Setup.gs against an in-memory mock spreadsheet seeded with
  * real employee data exported from the Test Sheet (Form responses 1).
  * Nothing is written back to Google Sheets during local preview.
- * PDF downloads are .html copies; Excel export works only in Apps Script.
+ * PDF downloads are .html copies.
  */
 'use strict';
 
@@ -66,7 +66,7 @@ const RUN_SHIM = `<script>
 const PREVIEW_RIBBON =
   '<div style="background:#fdf6e4;border-bottom:2px solid #c9972c;color:#92400e;padding:6px 12px;' +
   'font:600 13px/1.4 Inter,system-ui,sans-serif;text-align:center;">' +
-  'LOCAL PREVIEW — loaded with real Test Sheet employee data in memory (nothing is written back to Google Sheets). PDF downloads are .html copies; Excel export works only in Apps Script.' +
+  'LOCAL PREVIEW — loaded with real Test Sheet employee data in memory (nothing is written back to Google Sheets). PDF downloads are .html copies.' +
   '</div>';
 
 function renderIndex() {
@@ -91,9 +91,7 @@ const ALLOWED_RPC = [
   'submitWorkDistribution',
   'finalizeDepartmentSubmission',
   'exportSubmissionPdf',
-  'exportHodDepartmentPdf',
-  'exportSubmissionExcel',
-  'exportAllCommittedExcel'
+  'exportHodDepartmentPdf'
 ];
 
 http.createServer((req, res) => {

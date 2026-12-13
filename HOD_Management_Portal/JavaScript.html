@@ -55,8 +55,6 @@
       exportHodPdfBtn: 'Download Dept PDF Report',
       printHodPdfBtn: 'Print / Save Dept PDF',
       printReceiptBtn: 'Print / Save PDF',
-      downloadExcelBtn: 'Download Excel (.xlsx)',
-      exportAllExcelBtn: 'Export Dept Excel (.xlsx)',
       generatingBtn: 'Generating...',
       empSignLabel: 'Employee Signature',
       hodSignLabel: 'HOD / Authority Signature',
@@ -122,7 +120,7 @@
       dashStatusLabel: 'Submission Status',
       dashMyDeptsOnly: "Show selected HOD's department(s) only",
       dashAllYears: 'Default Year',
-      dashFilterAll: 'All',
+      dashFilterAll: '-- Select Category --',
       dashFilterGrant: 'Has Grant Students',
       dashFilterNonGrant: 'Has Non-Grant Students',
       dashFilterBoth: 'Both Grant & Non-Grant',
@@ -264,8 +262,8 @@
       finalLockLockedMsg: function (ts, hod) {
         return 'Permanently finalized & locked' + (ts ? ' on ' + ts : '') + (hod ? ' by ' + hod : '') + '. No further editing is possible.';
       },
-      deptPdfGateWait: 'Final Departmental PDF is disabled until departmental entries are completed and locked via "Final Submit & Lock Department".',
-      deptPdfGateReady: 'Department finalized & locked. Official Final Departmental PDF (with ratios & Page 1 HOD summary) is ready.'
+      deptPdfGateWait: 'Departmental PDF becomes available once Step 2 (Student Strength & Staffing) is saved.',
+      deptPdfGateReady: 'Departmental PDF (with ratios & Page 1 HOD summary) is ready. You can keep editing and download it again anytime.'
     },
     mr: {
       societyName: 'शिक्षण प्रसारक मंडळीचे',
@@ -279,8 +277,6 @@
       exportHodPdfBtn: 'विभाग पीडीएफ अहवाल डाउनलोड',
       printHodPdfBtn: 'विभाग PDF प्रिंट / सेव्ह करा',
       printReceiptBtn: 'प्रिंट / PDF सेव्ह करा',
-      downloadExcelBtn: 'एक्सेल डाउनलोड (.xlsx)',
-      exportAllExcelBtn: 'विभाग एक्सेल (.xlsx) मध्ये काढा',
       generatingBtn: 'तयार होत आहे...',
       empSignLabel: 'कर्मचाऱ्याची स्वाक्षरी',
       hodSignLabel: 'विभागप्रमुख / प्राधिकृत स्वाक्षरी',
@@ -346,7 +342,7 @@
       dashStatusLabel: 'स्थिती (Status)',
       dashMyDeptsOnly: 'फक्त निवडलेल्या विभागप्रमुखांचे विभाग दाखवा',
       dashAllYears: 'सध्याचे वर्ष',
-      dashFilterAll: 'सर्व',
+      dashFilterAll: '-- प्रकार निवडा --',
       dashFilterGrant: 'अनुदानित विद्यार्थी असलेले',
       dashFilterNonGrant: 'विनाअनुदानित विद्यार्थी असलेले',
       dashFilterBoth: 'अनुदानित व विनाअनुदानित दोन्ही',
@@ -415,8 +411,8 @@
       finalLockLockedMsg: function () {
         return 'कायमची अंतिम सबमिट व लॉक झाली आहे. कोणताही पुढील बदल शक्य नाही.';
       },
-      deptPdfGateWait: 'सर्व माहिती पूर्ण करून "अंतिम सबमिट व लॉक करा" केल्यानंतरच अंतिम विभाग पीडीएफ सुरू होईल.',
-      deptPdfGateReady: 'विभाग अंतिम लॉक झाला आहे. पान १ सारांश व गुणोत्तरासह अंतिम विभाग पीडीएफ डाउनलोड/प्रिंटसाठी तयार आहे.',
+      deptPdfGateWait: 'टप्पा २ (विद्यार्थी संख्या व कर्मचारी) जतन केल्यानंतर विभाग पीडीएफ उपलब्ध होईल.',
+      deptPdfGateReady: 'पान १ सारांश व गुणोत्तरासह विभाग पीडीएफ तयार आहे. आपण माहिती बदलून कधीही पुन्हा डाउनलोड करू शकता.',
       inTimeHint: 'उदा. 10:00 AM',
       outTimeHint: 'उदा. 05:30 PM',
       empSearchPlaceholder: 'नाव, बायोमेट्रिक क्रमांक, पदनाम किंवा विभागाने कर्मचारी शोधा...',
@@ -1631,63 +1627,6 @@
       .exportSubmissionPdf(APP_STATE.lastReceipt.submissionId, APP_STATE.hodSessionToken);
   }
 
-  function downloadSubmissionExcel() {
-    if (!APP_STATE.lastReceipt || !APP_STATE.lastReceipt.submissionId) return;
-    var btn = document.getElementById('downloadExcelBtn');
-    var origText = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = t('generatingBtn');
-
-    google.script.run
-      .withSuccessHandler(function (res) {
-        btn.disabled = false;
-        btn.textContent = origText;
-        if (!res || !res.ok) {
-          showAlert('error', t('errTitle'), (res && (APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn)) || 'Excel failed.');
-          return;
-        }
-        triggerBase64Download(res.fileName, res.mimeType, res.base64Data);
-      })
-      .withFailureHandler(function (err) {
-        btn.disabled = false;
-        btn.textContent = origText;
-        showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
-      })
-      .exportSubmissionExcel(APP_STATE.lastReceipt.submissionId, APP_STATE.hodSessionToken);
-  }
-
-  function downloadAllCommittedExcel() {
-    var hodName = document.getElementById('hodSelect').value;
-    if (!hodName) {
-      showAlert('error', t('errTitle'), t('errSelectHodFirst'));
-      return;
-    }
-    var btn = document.getElementById('exportAllExcelBtn');
-    var origText = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = t('generatingBtn');
-
-    var deptOnly = document.getElementById('filterBySelectedDeptCheck').checked;
-    var dept = deptOnly ? document.getElementById('departmentSelect').value : '';
-
-    google.script.run
-      .withSuccessHandler(function (res) {
-        btn.disabled = false;
-        btn.textContent = origText;
-        if (!res || !res.ok) {
-          showAlert('error', t('errTitle'), (res && (APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn)) || 'Excel export failed.');
-          return;
-        }
-        triggerBase64Download(res.fileName, res.mimeType, res.base64Data);
-      })
-      .withFailureHandler(function (err) {
-        btn.disabled = false;
-        btn.textContent = origText;
-        showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
-      })
-      .exportAllCommittedExcel(hodName, dept, APP_STATE.hodSessionToken);
-  }
-
   function downloadHodDepartmentPdf() {
     var hodName = document.getElementById('hodSelect').value;
     if (!hodName) {
@@ -2186,7 +2125,6 @@
           var pdfBtn = document.getElementById('exportHodPdfBtn');
           var receiptDeptBtn = document.getElementById('receiptDeptPdfBtn');
           var printBtn = document.getElementById('printHodPdfBtn');
-          var xlsBtn = document.getElementById('exportAllExcelBtn');
           var gateHint = document.getElementById('deptPdfGateHint');
 
           var hasAnyHodStrength = false;
@@ -2206,17 +2144,16 @@
               }
             });
           }
-          var disableExcel = !selectedHod || APP_STATE.requiresLogin || (rows.length === 0 && !hasAnyHodStrength);
-          var disableDeptPdf = !selectedHod || APP_STATE.requiresLogin || !hasLockedDept;
+          // Department PDF is available as soon as Step 2 (student strength & staffing) is saved.
+          var disableDeptPdf = !selectedHod || APP_STATE.requiresLogin || !hasAnyHodStrength;
           if (pdfBtn) pdfBtn.disabled = disableDeptPdf;
           if (receiptDeptBtn) receiptDeptBtn.disabled = disableDeptPdf;
           if (printBtn) printBtn.disabled = disableDeptPdf;
-          if (xlsBtn) xlsBtn.disabled = disableExcel;
           if (gateHint) {
             gateHint.textContent = selectedHod && !APP_STATE.requiresLogin
-              ? (hasLockedDept ? t('deptPdfGateReady') : t('deptPdfGateWait'))
+              ? (hasAnyHodStrength ? t('deptPdfGateReady') : t('deptPdfGateWait'))
               : '';
-            gateHint.style.color = hasLockedDept ? '#166534' : '#92400e';
+            gateHint.style.color = hasAnyHodStrength ? '#166534' : '#92400e';
           }
 
           if (!selectedHod) {
@@ -2315,12 +2252,11 @@
 
   function syncFilterDropdownLabels() {
     var fSel = document.getElementById('dashFundingFilter');
-    if (fSel && fSel.options.length >= 5) {
+    if (fSel && fSel.options.length >= 4) {
       fSel.options[0].textContent = t('dashFilterAll');
       fSel.options[1].textContent = t('dashFilterGrant');
       fSel.options[2].textContent = t('dashFilterNonGrant');
       fSel.options[3].textContent = t('dashFilterBoth');
-      fSel.options[4].textContent = t('dashFilterNone');
     }
     var sSel = document.getElementById('dashStatusFilter');
     if (sSel && sSel.options.length >= 6) {

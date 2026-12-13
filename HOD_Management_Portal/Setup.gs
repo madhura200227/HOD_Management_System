@@ -836,7 +836,7 @@ function syncEmployeesFromFormResponses_(ss) {
     }
 
     var canonicalDept = deptAliasMap[rawDept.toLowerCase()] || rawDept;
-    var workCategory = mapDesignationToCategory_(rawDesig, canonicalDept);
+    var workCategory = resolveWorkCategory_(bio, rawDesig, canonicalDept);
 
     parsed.push({
       sourceRow: r + 1,
@@ -985,9 +985,59 @@ function isNovember2026Entry_(tsVal) {
 /**
  * Maps raw employee designation + department to one of the 6 PDF work categories.
  */
+/**
+ * Person-specific job type overrides, keyed by Biometric No.
+ * The designation label stays as recorded; only the work category (and so the activities) changes.
+ */
+var PERSON_CATEGORY_OVERRIDES = {
+  // Bharat Shidhappa Gadekar — Estate Officer, Administration Office: works as Clerk
+  '80111': 'Office Clerk'
+};
+
+/**
+ * Returns the work category for an employee: person override first, else designation mapping.
+ * @private
+ */
+function resolveWorkCategory_(biometricNo, rawDesignation, department) {
+  var bioKey = normalizeSpaces_(biometricNo);
+  if (bioKey && PERSON_CATEGORY_OVERRIDES[bioKey]) {
+    return PERSON_CATEGORY_OVERRIDES[bioKey];
+  }
+  return mapDesignationToCategory_(rawDesignation, department);
+}
+
+/**
+ * Lab / science departments. A Peon or Clerk posted in one of these departments does the lab work
+ * (Peon -> Lab Attendant duties, Clerk -> Lab Assistant duties); their designation label stays unchanged.
+ * Office / administrative peons and clerks outside these departments keep their original categories.
+ */
+var LAB_DEPARTMENTS = [
+  'botany',
+  'chemistry',
+  'computer science',
+  'electronics',
+  'geography',
+  'mathematics',
+  'physics',
+  'psychology',
+  'zoology',
+  'biotechnology',
+  'microbiology',
+  'statistics'
+];
+
 function mapDesignationToCategory_(rawDesignation, department) {
   var d = normalizeSpaces_(rawDesignation).toLowerCase();
   var dept = normalizeSpaces_(department).toLowerCase();
+  var isLabDept = LAB_DEPARTMENTS.indexOf(dept) !== -1;
+
+  // Departmental Peon / Clerk in a lab department -> lab duties (label stays Peon / Clerk)
+  if (isLabDept && (d === 'peon' || d === 'office peon')) {
+    return 'Lab Attendant';
+  }
+  if (isLabDept && (d === 'clerk' || d === 'junior clerk' || d === 'senior clerk' || d === 'head clerk')) {
+    return 'Lab Assistant';
+  }
 
   if (
     d === 'peon' ||

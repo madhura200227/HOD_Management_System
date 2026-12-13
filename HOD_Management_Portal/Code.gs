@@ -1027,13 +1027,13 @@ function getDepartmentPrintData(hodName, departmentFilter, academicYearFilter, s
     var config = readConfigMapDirect_(ss);
     var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
     var targetYear = normalizeSpaces_(academicYearFilter) || defaultYear;
-    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', targetYear, defaultYear, true);
+    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', targetYear, defaultYear, false);
 
     if (deptSummaries.length === 0) {
       return buildValidationError_(
         'NOT_FINALIZED',
-        'Final Departmental PDF is enabled only after completing all entries and clicking "Final Submit & Lock Department". Once locked, no further editing is possible.',
-        'सर्व माहिती पूर्ण करून "अंतिम सबमिट व लॉक करा" बटणावर क्लिक केल्यानंतरच अंतिम विभाग पीडीएफ सुरू होईल.'
+        'Departmental PDF is available once Step 2 (Student Strength & Staffing) is saved for this department.',
+        'या विभागाची टप्पा २ (विद्यार्थी संख्या व कर्मचारी) माहिती जतन केल्यानंतर विभाग पीडीएफ उपलब्ध होईल.'
       );
     }
 
@@ -2148,7 +2148,8 @@ function readEmployeesDirect_(ss) {
     var rawDesig = normalizeSpaces_(row[5]);
     if (!empName || !dept) continue;
 
-    var workCategory = normalizeSpaces_(row[6]) || mapDesignationToCategory_(rawDesig, dept);
+    // Person override wins (applies even before the next Employee_Master sync)
+    var workCategory = PERSON_CATEGORY_OVERRIDES[bio] || normalizeSpaces_(row[6]) || resolveWorkCategory_(bio, rawDesig, dept);
     list.push({
       employeeRecordId: normalizeSpaces_(row[0]),
       employeeName: empName,
@@ -2631,7 +2632,7 @@ function buildHodScopedBundle_(ss, masterData, hodName, defaultYear) {
 }
 
 /* ============================================================================
- * PDF REPORT & EXCEL (.XLSX) EXPORT ENDPOINTS
+ * PDF REPORT EXPORT ENDPOINTS
  * ========================================================================== */
 
 /**
@@ -2681,96 +2682,6 @@ function exportSubmissionPdf(submissionId, sessionToken) {
 }
 
 /**
- * Generates a 2-sheet Excel (.xlsx) workbook for a single committed submission.
- *
- * @param {string} submissionId
- * @param {string} sessionToken
- */
-function exportSubmissionExcel(submissionId, sessionToken) {
-  try {
-    var ss = getWorkbook_();
-    var sub = findSubmissionById_(ss, submissionId);
-    if (!sub) {
-      return {
-        ok: false,
-        messageEn: 'Submission record not found: ' + submissionId,
-        messageMr: 'नोंद आढळली नाही: ' + submissionId
-      };
-    }
-    var auth = verifyHodSession_(ss, sub.hodName, sessionToken);
-    if (!auth.ok) {
-      return buildValidationError_(
-        'AUTH_REQUIRED',
-        'Please sign in with your HOD Access PIN to download Excel reports.',
-        'एक्सेल अहवाल डाउनलोड करण्यासाठी कृपया विभागप्रमुख पिनने लॉगिन करा.'
-      );
-    }
-
-    var summaryRows = [
-      ['Sir Parashurambhau College, Pune (Empowered Autonomous) - Work Distribution Report', ''],
-      ['Submission ID', sub.submissionId],
-      ['Timestamp', sub.timestamp],
-      ['Work Period', sub.workPeriod],
-      ['HOD / Authority Name', sub.hodName],
-      ['HOD Role', sub.hodRole],
-      ['Department', sub.department],
-      ['Employee Record ID', sub.employeeRecordId],
-      ['Employee Name', sub.employeeName],
-      ['Biometric Number', sub.biometricNo],
-      ['Designation', sub.rawDesignation],
-      ['Work Category', sub.workCategory],
-      ['In Time', sub.inTime || '-'],
-      ['Out Time', sub.outTime || '-'],
-      ['Regular / Weekly Hours Total', sub.regularHoursTotal],
-      ['Sessional / Annual Hours Total', sub.sessionalHoursTotal],
-      ['Total Working Hours', sub.totalWorkingHours],
-      ['Remarks', sub.remarks || '-'],
-      ['Language Used', sub.languageUsed],
-      ['Submitted By', sub.submittedByUser],
-      ['Status', sub.status]
-    ];
-
-    var detailRows = [
-      ['Sr. No', 'Activity ID', 'Section Type', 'Activity (English)', 'Activity (Marathi)', 'Assigned Hours']
-    ];
-    for (var i = 0; i < sub.breakdown.length; i++) {
-      var item = sub.breakdown[i];
-      detailRows.push([
-        i + 1,
-        item.activityId,
-        item.sectionType,
-        item.activityEn,
-        item.activityMr,
-        Number(item.hours || 0)
-      ]);
-    }
-    detailRows.push(['', '', '', 'TOTAL WORKING HOURS', 'एकूण कामाचे तास', sub.totalWorkingHours]);
-
-    var xlsxBlob = buildXlsxBlob_(
-      [
-        { name: 'Submission_Summary', rows: summaryRows, colWidths: [34, 48] },
-        { name: 'Activity_Hours', rows: detailRows, colWidths: [8, 14, 14, 46, 48, 16] }
-      ],
-      'SP_College_Work_Report_' + sub.submissionId + '.xlsx'
-    );
-
-    return {
-      ok: true,
-      fileName: xlsxBlob.getName(),
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      base64Data: Utilities.base64Encode(xlsxBlob.getBytes())
-    };
-  } catch (err) {
-    Logger.log('exportSubmissionExcel error: ' + err.stack);
-    return {
-      ok: false,
-      messageEn: 'Failed to generate Excel file: ' + err.message,
-      messageMr: 'एक्सेल फाइल तयार करताना त्रुटी आली: ' + err.message
-    };
-  }
-}
-
-/**
  * Generates a multi-page Department PDF Report for the selected HOD:
  *  - Page 1: Summary table of all saved employee submissions for that HOD's department(s)
  *  - Page 2..N+1: One dedicated single-page report per employee submission
@@ -2803,12 +2714,12 @@ function exportHodDepartmentPdf(hodName, departmentFilter, academicYear, session
     var config = readConfigMapDirect_(ss);
     var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
     var targetYear = normalizeSpaces_(academicYear) || defaultYear;
-    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', targetYear, defaultYear, true);
+    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', targetYear, defaultYear, false);
     if (deptSummaries.length === 0) {
       return buildValidationError_(
         'NOT_FINALIZED',
-        'Final Departmental PDF is enabled only after completing all entries and clicking "Final Submit & Lock Department". Once locked, no further editing is possible.',
-        'सर्व माहिती पूर्ण करून "अंतिम सबमिट व लॉक करा" केल्यानंतरच अंतिम विभाग पीडीएफ उपलब्ध होईल.'
+        'Departmental PDF is available once Step 2 (Student Strength & Staffing) is saved for this department.',
+        'या विभागाची टप्पा २ (विद्यार्थी संख्या व कर्मचारी) माहिती जतन केल्यानंतर विभाग पीडीएफ उपलब्ध होईल.'
       );
     }
 
@@ -2844,151 +2755,6 @@ function exportHodDepartmentPdf(hodName, departmentFilter, academicYear, session
       ok: false,
       messageEn: 'Failed to generate Department PDF report: ' + err.message,
       messageMr: 'विभाग पीडीएफ अहवाल तयार करताना त्रुटी आली: ' + err.message
-    };
-  }
-}
-
-/**
- * Exports all committed submissions strictly for the authenticated HOD (and optional department)
- * as a multi-sheet .xlsx workbook.
- *
- * @param {string} hodName
- * @param {string} departmentFilter Optional department filter
- * @param {string} sessionToken
- */
-function exportAllCommittedExcel(hodName, departmentFilter, sessionToken) {
-  try {
-    var cleanHod = normalizeSpaces_(hodName);
-    if (!cleanHod) {
-      return {
-        ok: false,
-        messageEn: 'Please select an HOD first to export your department Excel file.',
-        messageMr: 'तुमच्या विभागाची एक्सेल फाइल काढण्यासाठी कृपया प्रथम विभागप्रमुख निवडा.'
-      };
-    }
-
-    var ss = getWorkbook_();
-    ensureWorkbookReady_(ss);
-    var auth = verifyHodSession_(ss, cleanHod, sessionToken);
-    if (!auth.ok) {
-      return buildValidationError_(
-        'AUTH_REQUIRED',
-        'Please sign in with your HOD Access PIN before exporting Excel files.',
-        'एक्सेल फाइल काढण्यापूर्वी कृपया विभागप्रमुख पिनने लॉगिन करा.'
-      );
-    }
-
-    var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
-    var hodTarget = auth.hodName.toLowerCase();
-    var deptTarget = normalizeSpaces_(departmentFilter).toLowerCase();
-
-    var subSheet = ss.getSheetByName(SHEET_NAMES.SUBMISSIONS);
-    var subValues = subSheet && subSheet.getLastRow() > 0 ? subSheet.getDataRange().getValues() : [];
-    var filteredSubs = [];
-    var allowedIds = {};
-
-    if (subValues.length > 0) {
-      filteredSubs.push(subValues[0]);
-      for (var i = 1; i < subValues.length; i++) {
-        var row = subValues[i].slice();
-        var status = normalizeSpaces_(row[19]).toUpperCase();
-        if (status === 'VOID' || status === 'CANCELLED') continue;
-        var rowHod = normalizeSpaces_(row[3]).toLowerCase();
-        if (rowHod !== hodTarget) continue;
-        var dept = normalizeSpaces_(row[5]);
-        if (deptTarget && dept.toLowerCase() !== deptTarget) continue;
-        if (row[1] instanceof Date) {
-          row[1] = Utilities.formatDate(row[1], tz, 'dd/MM/yyyy HH:mm:ss');
-        }
-        filteredSubs.push(row);
-        allowedIds[normalizeSpaces_(row[0])] = true;
-      }
-    }
-
-    var detSheet = ss.getSheetByName(SHEET_NAMES.SUBMISSION_DETAILS);
-    var detValues = detSheet && detSheet.getLastRow() > 0 ? detSheet.getDataRange().getValues() : [];
-    var filteredDetails = [];
-
-    if (detValues.length > 0) {
-      filteredDetails.push(detValues[0]);
-      for (var j = 1; j < detValues.length; j++) {
-        var dRow = detValues[j].slice();
-        var subId = normalizeSpaces_(dRow[1]);
-        if (!allowedIds[subId]) continue;
-        if (dRow[2] instanceof Date) {
-          dRow[2] = Utilities.formatDate(dRow[2], tz, 'dd/MM/yyyy HH:mm:ss');
-        }
-        filteredDetails.push(dRow);
-      }
-    }
-
-    var config = readConfigMapDirect_(ss);
-    var defaultYear = normalizeSpaces_(config.DEFAULT_ACADEMIC_YEAR) || '2026-27';
-    var deptSummaries = collectHodFinalStrengthSummaries_(ss, auth.hodName, departmentFilter || '', defaultYear, defaultYear, false);
-    var strengthSheetRows = [[
-      'Dept_Code', 'Department', 'Academic_Year', 'Lock_Status',
-      'XI_Grant', 'XI_NonGrant', 'XI_Total',
-      'XII_Grant', 'XII_NonGrant', 'XII_Total', 'Junior_Total',
-      'FY_Grant', 'FY_NonGrant', 'FY_Total',
-      'SY_Grant', 'SY_NonGrant', 'SY_Total', 'TY_Grant', 'TY_NonGrant', 'TY_Total',
-      'PG1_Grant', 'PG1_NonGrant', 'PG1_Total', 'PG2_Grant', 'PG2_NonGrant', 'PG2_Total', 'Senior_Total',
-      'Total_Grant', 'Total_NonGrant', 'Grand_Total', 'Total_Practical_Batches',
-      'Staff_Available', 'Additional_Staff', 'Total_Staff_Planned',
-      'Senior_Only_Ratio', 'Junior_Plus_Senior_Ratio'
-    ]];
-    for (var sIdx = 0; sIdx < deptSummaries.length; sIdx++) {
-      var sr = deptSummaries[sIdx];
-      var ct = sr.classTotals || {};
-      strengthSheetRows.push([
-        sr.deptCode || getDepartmentCode_(sr.department, ''),
-        sr.department,
-        sr.academicYear || defaultYear,
-        sr.isLocked ? 'LOCKED' : 'OPEN',
-        ct.XI ? ct.XI.grant : 0, ct.XI ? ct.XI.nonGrant : 0, ct.XI ? ct.XI.total : 0,
-        ct.XII ? ct.XII.grant : 0, ct.XII ? ct.XII.nonGrant : 0, ct.XII ? ct.XII.total : 0, sr.juniorTotal || 0,
-        ct.FY ? ct.FY.grant : 0, ct.FY ? ct.FY.nonGrant : 0, ct.FY ? ct.FY.total : 0,
-        ct.SY ? ct.SY.grant : 0, ct.SY ? ct.SY.nonGrant : 0, ct.SY ? ct.SY.total : 0,
-        ct.TY ? ct.TY.grant : 0, ct.TY ? ct.TY.nonGrant : 0, ct.TY ? ct.TY.total : 0,
-        ct.PG1 ? ct.PG1.grant : 0, ct.PG1 ? ct.PG1.nonGrant : 0, ct.PG1 ? ct.PG1.total : 0,
-        ct.PG2 ? ct.PG2.grant : 0, ct.PG2 ? ct.PG2.nonGrant : 0, ct.PG2 ? ct.PG2.total : 0, sr.seniorTotal || 0,
-        sr.totalStudentsGrant || 0, sr.totalStudentsNonGrant || 0, sr.totalStudents || 0, sr.totalPracticalBatches || 0,
-        sr.staffAvailable || 0, sr.additionalStaffRequired || 0, sr.totalStaffPlanned || 0,
-        sr.seniorOnlyRatio || 'N/A', sr.staffStudentRatio || 'N/A'
-      ]);
-    }
-
-    if (filteredSubs.length <= 1 && strengthSheetRows.length <= 1) {
-      return {
-        ok: false,
-        messageEn: 'No committed submissions found for ' + auth.hodName + '.',
-        messageMr: auth.hodName + ' यांच्यासाठी कोणतीही जतन केलेली नोंद आढळली नाही.'
-      };
-    }
-
-    var stamp = Utilities.formatDate(new Date(), tz, 'yyyyMMdd_HHmm');
-    var safeHodSlug = auth.hodName.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
-    var fileName = 'SP_College_' + safeHodSlug + '_' + stamp + '.xlsx';
-    var xlsxBlob = buildXlsxBlob_(
-      [
-        { name: 'Work_Submissions', rows: filteredSubs, colWidths: [24, 20, 24, 26, 24, 24, 16, 28, 16, 18, 18, 16, 16, 16, 48, 36, 28, 12, 26, 12, 14, 14] },
-        { name: 'Activity_Details', rows: filteredDetails, colWidths: [26, 24, 20, 24, 26, 24, 28, 16, 18, 18, 14, 14, 42, 42, 12, 14, 14] },
-        { name: 'Department_Strength', rows: strengthSheetRows, colWidths: [10, 24, 12, 12, 10, 11, 10, 10, 11, 10, 12, 10, 11, 10, 10, 11, 10, 10, 11, 10, 10, 11, 10, 10, 11, 10, 12, 12, 14, 12, 16, 14, 14, 16, 16, 18] }
-      ],
-      fileName
-    );
-
-    return {
-      ok: true,
-      fileName: xlsxBlob.getName(),
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      base64Data: Utilities.base64Encode(xlsxBlob.getBytes())
-    };
-  } catch (err) {
-    Logger.log('exportAllCommittedExcel error: ' + err.stack);
-    return {
-      ok: false,
-      messageEn: 'Failed to export Excel workbook: ' + err.message,
-      messageMr: 'एक्सेल वर्कबुक तयार करताना त्रुटी आली: ' + err.message
     };
   }
 }
@@ -3092,7 +2858,19 @@ function getReportPdfCss_() {
     '.stat-box h4{margin:0 0 4px;font-size:9.4px;color:#581118;border-bottom:1px solid #e5e7eb;padding-bottom:2px;}' +
     '.sigs{width:100%;margin-top:8px;border-collapse:collapse;page-break-inside:avoid;break-inside:avoid;}' +
     '.sigs td{width:50%;padding-top:18px;text-align:center;font-size:9.3px;}' +
-    '.sig-line{border-top:1px solid #374151;width:72%;margin:0 auto 3px;}'
+    '.sig-line{border-top:1px solid #374151;width:72%;margin:0 auto 3px;}' +
+    '.meta tr.emp-hl td{background:#fff4c2;font-weight:bold;font-size:11.2px;color:#111827;border-color:#d97706;}' +
+    '.meta tr.emp-hl td.lbl{background:#fde68a;color:#581118;}' +
+    '.meta tr.emp-hl td.emp-name{font-size:12.6px;color:#581118;}' +
+    '.tbl td.emp-cell{background:#fff4c2;font-size:10.2px;}' +
+    '.tbl td.emp-cell strong{font-size:10.6px;color:#111827;}' +
+    '.ratio-tbl{width:100%;border-collapse:collapse;margin-bottom:7px;border:2px solid #d97706;}' +
+    '.ratio-tbl caption{caption-side:top;text-align:left;font-weight:bold;color:#581118;font-size:9.8px;padding:0 0 3px;}' +
+    '.ratio-tbl th{background:#b45309;color:#fff;padding:4px 5.5px;border:1px solid #b45309;font-size:9px;text-align:right;}' +
+    '.ratio-tbl th:first-child{text-align:left;}' +
+    '.ratio-tbl td{border:1px solid #f0c674;background:#fffbeb;padding:4px 5.5px;font-size:9.6px;text-align:right;}' +
+    '.ratio-tbl td:first-child{text-align:left;font-weight:bold;color:#1f2937;}' +
+    '.ratio-tbl td.ratio{font-weight:bold;font-size:11px;color:#581118;background:#fde68a;}'
   );
 }
 
@@ -3124,8 +2902,8 @@ function buildSingleEmployeeReportBodyHtml_(sub) {
     '<table class="meta">' +
     '<tr><td class="lbl">Submission ID</td><td>' + escapeHtml_(sub.submissionId) + '</td><td class="lbl">Timestamp</td><td>' + escapeHtml_(sub.timestamp) + '</td></tr>' +
     '<tr><td class="lbl">HOD / Authority</td><td>' + escapeHtml_(sub.hodName) + '</td><td class="lbl">Department</td><td>' + escapeHtml_(sub.department) + '</td></tr>' +
-    '<tr><td class="lbl">Employee Name</td><td>' + escapeHtml_(sub.employeeName) + '</td><td class="lbl">Biometric No</td><td>' + escapeHtml_(sub.biometricNo) + '</td></tr>' +
-    '<tr><td class="lbl">Designation</td><td>' + escapeHtml_(sub.rawDesignation) + '</td><td class="lbl">Work Category</td><td>' + escapeHtml_(sub.workCategory) + '</td></tr>' +
+    '<tr class="emp-hl"><td class="lbl">Employee Name</td><td class="emp-name">' + escapeHtml_(sub.employeeName) + '</td><td class="lbl">Biometric No</td><td>' + escapeHtml_(sub.biometricNo) + '</td></tr>' +
+    '<tr class="emp-hl"><td class="lbl">Designation</td><td>' + escapeHtml_(sub.rawDesignation) + '</td><td class="lbl">Work Category</td><td>' + escapeHtml_(sub.workCategory) + '</td></tr>' +
     '<tr><td class="lbl">In Time</td><td>' + escapeHtml_(sub.inTime || '-') + '</td><td class="lbl">Out Time</td><td>' + escapeHtml_(sub.outTime || '-') + '</td></tr>' +
     '</table>' +
     '<table class="tbl"><thead><tr><th style="width:6%;">#</th><th style="width:14%;">Section</th><th>Work Activity</th><th style="width:14%;text-align:right;">Hours</th></tr></thead><tbody>' +
@@ -3169,6 +2947,42 @@ function buildSubmissionReportHtml_(sub) {
  *  - Pages 2..N+1: Individual single-page report for each non-teaching employee.
  * @private
  */
+/**
+ * Highlighted Student : Staff ratio table for the Department PDF:
+ * Junior College only, Senior College only, and Jr + Sr combined — now and with additional staff.
+ * @private
+ */
+function buildRatioTableHtml_(rec) {
+  var staffNow = Number(rec.staffAvailable || 0);
+  var staffPlanned = Number(rec.totalStaffPlanned || 0) || (staffNow + Number(rec.additionalStaffRequired || 0));
+  var juniorTotal = Number(rec.juniorTotal || 0);
+  var rows = [
+    ['Junior College Only (XI–XII)', juniorTotal,
+      formatStaffStudentRatio_(juniorTotal, staffNow), formatStaffStudentRatio_(juniorTotal, staffPlanned)],
+    ['Senior College Only (FY–PG II)', Number(rec.seniorTotal || 0),
+      rec.seniorOnlyRatio || 'N/A', rec.seniorOnlyRatioAfter || 'N/A'],
+    ['Jr + Sr Combined (XI–PG II)', Number(rec.totalStudents || 0),
+      rec.staffStudentRatio || 'N/A', rec.ratioAfterAdditional || 'N/A']
+  ];
+  var body = '';
+  for (var i = 0; i < rows.length; i++) {
+    body +=
+      '<tr><td>' + rows[i][0] + '</td>' +
+      '<td>' + rows[i][1] + '</td>' +
+      '<td>' + staffNow + '</td>' +
+      '<td class="ratio">' + escapeHtml_(rows[i][2]) + '</td>' +
+      '<td>' + staffPlanned + '</td>' +
+      '<td class="ratio">' + escapeHtml_(rows[i][3]) + '</td></tr>';
+  }
+  return (
+    '<table class="ratio-tbl">' +
+    '<caption>Student : Staff Ratios (Staff : Students)</caption>' +
+    '<thead><tr><th>Level</th><th>Students</th><th>Staff Available</th><th>Ratio (Now)</th>' +
+    '<th>Staff incl. Additional</th><th>Ratio (With Additional)</th></tr></thead>' +
+    '<tbody>' + body + '</tbody></table>'
+  );
+}
+
 function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, deptSummaries, academicYear, generatedOn) {
   var totalWeekly = 0;
   var totalSessional = 0;
@@ -3188,8 +3002,8 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
       '<td style="text-align:center;">' + (i + 1) + '</td>' +
       '<td>' + escapeHtml_(s.submissionId) + '</td>' +
       '<td>' + escapeHtml_(s.department) + '</td>' +
-      '<td><strong>' + escapeHtml_(s.employeeName) + '</strong><br/><span style="color:#4b5563;">Bio: ' + escapeHtml_(s.biometricNo) + '</span></td>' +
-      '<td>' + escapeHtml_(s.rawDesignation) + '</td>' +
+      '<td class="emp-cell"><strong>' + escapeHtml_(s.employeeName) + '</strong><br/><span>Bio: ' + escapeHtml_(s.biometricNo) + '</span></td>' +
+      '<td class="emp-cell"><strong>' + escapeHtml_(s.rawDesignation) + '</strong></td>' +
       '<td>' + escapeHtml_((s.inTime || '-') + ' / ' + (s.outTime || '-')) + '</td>' +
       '<td style="text-align:right;">' + Number(s.regularHoursTotal || 0).toFixed(2) + '</td>' +
       '<td style="text-align:right;">' + Number(s.sessionalHoursTotal || 0).toFixed(2) + '</td>' +
@@ -3204,10 +3018,12 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
   var strengthBlocksHtml = '';
   var summaries = deptSummaries || [];
   var lockStampDisplay = '';
+  var allLocked = summaries.length > 0;
   for (var d = 0; d < summaries.length; d++) {
     var rec = summaries[d];
     if (rec.department) deptSet[rec.department] = true;
     if (rec.lockedTimestamp) lockStampDisplay = rec.lockedTimestamp;
+    if (!rec.isLocked) allLocked = false;
     var juniorRowsHtml = '';
     var seniorRowsHtml = '';
 
@@ -3291,15 +3107,12 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
       '</div></td>' +
       '<td style="padding-left:4px;"><div class="stat-box">' +
       '<h4>3. Statistical Data &amp; Student : Staff Ratios</h4>' +
-      '<strong>Senior Only Ratio (FY–PG II):</strong> ' + escapeHtml_(rec.seniorOnlyRatio || 'N/A') +
-      ' &nbsp;|&nbsp; <strong>With Addl.:</strong> ' + escapeHtml_(rec.seniorOnlyRatioAfter || 'N/A') + '<br/>' +
-      '<strong>Jr + Sr Combined Ratio (XI–PG II):</strong> ' + escapeHtml_(rec.staffStudentRatio || 'N/A') +
-      ' &nbsp;|&nbsp; <strong>With Addl.:</strong> ' + escapeHtml_(rec.ratioAfterAdditional || 'N/A') + '<br/>' +
       '<strong>Total Practical Batches:</strong> ' + Number(rec.totalPracticalBatches || 0) +
       ' (Grant: ' + Number(rec.totalBatchesGrant || 0) + ', Non-Grant: ' + Number(rec.totalBatchesNonGrant || 0) + ')<br/>' +
       '<strong>Student Split:</strong> Jr ' + Number(rec.juniorTotal || 0) + ' + Sr ' + Number(rec.seniorTotal || 0) + ' = ' + Number(rec.totalStudents || 0) +
       '</div></td>' +
       '</tr></table>' +
+      buildRatioTableHtml_(rec) +
       (rec.remarks ? '<p style="margin:2px 0 4px;font-size:8.9px;color:#374151;"><strong>Department Remarks:</strong> ' + escapeHtml_(rec.remarks) + '</p>' : '') +
       '</div>';
   }
@@ -3315,7 +3128,7 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
     '</div>' +
     '<table class="meta">' +
     '<tr><td class="lbl">HOD / Authority</td><td>' + escapeHtml_(hodName) + '</td><td class="lbl">Department(s)</td><td>' + escapeHtml_(deptLabel) + '</td></tr>' +
-    '<tr><td class="lbl">Academic Year</td><td>' + escapeHtml_(academicYear || '2026-27') + '</td><td class="lbl">Submission Status</td><td>FINAL SUBMITTED &amp; LOCKED' + (lockStampDisplay ? ' (' + escapeHtml_(lockStampDisplay) + ')' : '') + ' | Printed: ' + escapeHtml_(generatedOn) + '</td></tr>' +
+    '<tr><td class="lbl">Academic Year</td><td>' + escapeHtml_(academicYear || '2026-27') + '</td><td class="lbl">Submission Status</td><td>' + (allLocked ? 'FINAL SUBMITTED &amp; LOCKED' + (lockStampDisplay ? ' (' + escapeHtml_(lockStampDisplay) + ')' : '') : 'SUBMITTED') + ' | Printed: ' + escapeHtml_(generatedOn) + '</td></tr>' +
     '</table>' +
     strengthBlocksHtml +
     '<p style="margin:4px 0 3px;font-weight:bold;color:#581118;font-size:9.6px;">4. Non-Teaching Employee Work Distribution Summary</p>' +
@@ -3360,178 +3173,6 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
     individualPagesHtml +
     '</body></html>'
   );
-}
-
-/**
- * Pure Apps Script OOXML (.xlsx) workbook generator using Utilities.zip().
- * Produces genuine multi-sheet .xlsx files with full UTF-8 Marathi Unicode support.
- * @private
- */
-function buildXlsxBlob_(sheetsSpec, fileName) {
-  var blobs = [];
-  var contentTypesSheets = '';
-  var workbookSheets = '';
-  var workbookRels = '';
-
-  for (var s = 0; s < sheetsSpec.length; s++) {
-    var idx = s + 1;
-    var spec = sheetsSpec[s];
-    var cleanName = sanitizeSheetTabName_(spec.name, 'Sheet' + idx);
-    contentTypesSheets +=
-      '<Override PartName="/xl/worksheets/sheet' + idx + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
-    workbookSheets +=
-      '<sheet name="' + escapeXmlAttr_(cleanName) + '" sheetId="' + idx + '" r:id="rId' + idx + '"/>';
-    workbookRels +=
-      '<Relationship Id="rId' + idx + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + idx + '.xml"/>';
-
-    var sheetXml = buildWorksheetXml_(spec.rows || [], spec.colWidths || []);
-    blobs.push(Utilities.newBlob(sheetXml, 'application/xml', 'xl/worksheets/sheet' + idx + '.xml'));
-  }
-
-  var stylesRelId = 'rId' + (sheetsSpec.length + 1);
-  workbookRels +=
-    '<Relationship Id="' + stylesRelId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
-
-  var contentTypesXml =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package+relationships+xml"/>' +
-    '<Default Extension="xml" ContentType="application/xml"/>' +
-    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
-    contentTypesSheets +
-    '</Types>';
-
-  var rootRelsXml =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
-    '</Relationships>';
-
-  var workbookXml =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
-    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-    '<sheets>' + workbookSheets + '</sheets>' +
-    '</workbook>';
-
-  var workbookRelsXml =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-    workbookRels +
-    '</Relationships>';
-
-  var stylesXml =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<fonts count="2">' +
-    '<font><sz val="11"/><name val="Calibri"/></font>' +
-    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
-    '</fonts>' +
-    '<fills count="3">' +
-    '<fill><patternFill patternType="none"/></fill>' +
-    '<fill><patternFill patternType="gray125"/></fill>' +
-    '<fill><patternFill patternType="solid"><fgColor rgb="FF7A1C24"/></patternFill></fill>' +
-    '</fills>' +
-    '<borders count="2">' +
-    '<border><left/><right/><top/><bottom/><diagonal/></border>' +
-    '<border><left style="thin"><color rgb="FFD1D5DB"/></left><right style="thin"><color rgb="FFD1D5DB"/></right>' +
-    '<top style="thin"><color rgb="FFD1D5DB"/></top><bottom style="thin"><color rgb="FFD1D5DB"/></bottom><diagonal/></border>' +
-    '</borders>' +
-    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="2">' +
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
-    '</cellXfs>' +
-    '</styleSheet>';
-
-  blobs.push(Utilities.newBlob(contentTypesXml, 'application/xml', '[Content_Types].xml'));
-  blobs.push(Utilities.newBlob(rootRelsXml, 'application/xml', '_rels/.rels'));
-  blobs.push(Utilities.newBlob(workbookXml, 'application/xml', 'xl/workbook.xml'));
-  blobs.push(Utilities.newBlob(workbookRelsXml, 'application/xml', 'xl/_rels/workbook.xml.rels'));
-  blobs.push(Utilities.newBlob(stylesXml, 'application/xml', 'xl/styles.xml'));
-
-  return Utilities.zip(blobs, fileName);
-}
-
-/**
- * @private
- */
-function buildWorksheetXml_(rows, colWidths) {
-  var colsXml = '';
-  if (colWidths && colWidths.length > 0) {
-    colsXml = '<cols>';
-    for (var c = 0; c < colWidths.length; c++) {
-      colsXml += '<col min="' + (c + 1) + '" max="' + (c + 1) + '" width="' + colWidths[c] + '" customWidth="1"/>';
-    }
-    colsXml += '</cols>';
-  }
-
-  var rowsXml = '';
-  for (var r = 0; r < rows.length; r++) {
-    var rowNum = r + 1;
-    var row = rows[r] || [];
-    var styleId = r === 0 ? '1' : '0';
-    rowsXml += '<row r="' + rowNum + '">';
-    for (var colIdx = 0; colIdx < row.length; colIdx++) {
-      var ref = colIndexToLetter_(colIdx) + rowNum;
-      var val = row[colIdx];
-      if (typeof val === 'number' && !isNaN(val) && isFinite(val)) {
-        rowsXml += '<c r="' + ref + '" s="' + styleId + '" t="n"><v>' + val + '</v></c>';
-      } else {
-        var str = val === null || typeof val === 'undefined' ? '' : String(val);
-        rowsXml += '<c r="' + ref + '" s="' + styleId + '" t="inlineStr"><is><t xml:space="preserve">' + escapeXmlText_(str) + '</t></is></c>';
-      }
-    }
-    rowsXml += '</row>';
-  }
-
-  return (
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    colsXml +
-    '<sheetData>' + rowsXml + '</sheetData>' +
-    '</worksheet>'
-  );
-}
-
-/**
- * @private
- */
-function colIndexToLetter_(idx) {
-  var s = '';
-  var n = idx;
-  while (n >= 0) {
-    s = String.fromCharCode((n % 26) + 65) + s;
-    n = Math.floor(n / 26) - 1;
-  }
-  return s;
-}
-
-/**
- * @private
- */
-function sanitizeSheetTabName_(name, fallback) {
-  var cleaned = String(name || fallback).replace(/[\\/*?:[\]]/g, '_').trim();
-  return (cleaned || fallback).slice(0, 31);
-}
-
-/**
- * @private
- */
-function escapeXmlText_(str) {
-  return String(str)
-    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-/**
- * @private
- */
-function escapeXmlAttr_(str) {
-  return escapeXmlText_(str).replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
 /**

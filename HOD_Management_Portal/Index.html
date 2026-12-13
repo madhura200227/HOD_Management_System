@@ -156,10 +156,6 @@
             <button type="button" class="btn-secondary" onclick="window.print()" data-i18n="printReceiptBtn">
               Print / Save PDF
             </button>
-            <button type="button" id="downloadExcelBtn" class="btn-excel" onclick="downloadSubmissionExcel()"
-              data-i18n="downloadExcelBtn">
-              Download Excel (.xlsx)
-            </button>
             <button type="button" class="btn-primary" onclick="prepareNextEmployee()" data-i18n="nextEmployeeBtn">
               Next Employee
             </button>
@@ -202,11 +198,10 @@
             <div class="form-field">
               <label for="dashFundingFilter" data-i18n="dashFundingLabel">Category (Grant / Non-Grant)</label>
               <select id="dashFundingFilter">
-                <option value="ALL">All</option>
+                <option value="ALL">-- Select Category --</option>
                 <option value="GRANT">Has Grant Students</option>
                 <option value="NONGRANT">Has Non-Grant Students</option>
                 <option value="BOTH">Both Grant &amp; Non-Grant</option>
-                <option value="NONE">No Strength Entered</option>
               </select>
             </div>
             <div class="form-field">
@@ -343,19 +338,6 @@
               <div class="form-actions" id="strengthSummaryActions">
                 <button type="button" id="strengthEditBtn" class="btn-secondary" onclick="openStrengthEditor()" data-i18n="strengthEditBtn">
                   Edit / Update Figures...
-                </button>
-              </div>
-              <div id="finalLockPanel" class="final-lock-box">
-                <div>
-                  <strong id="finalLockHeading" data-i18n="finalLockTitle">Final Department Completion &amp; Lock</strong>
-                  <p id="finalLockNote" class="field-hint" style="margin:4px 0 0;"></p>
-                  <label id="finalLockCheckWrap" class="filter-inline" style="margin-top:8px;">
-                    <input type="checkbox" id="finalLockConfirmCheck" onchange="updateFinalLockUiState()" />
-                    <span data-i18n="finalLockConfirmText">I confirm all student strength, batch counts, staffing, and employee work entries are complete. Lock permanently (no further editing).</span>
-                  </label>
-                </div>
-                <button type="button" id="finalLockBtn" class="btn-lock-final" onclick="finalizeDepartmentLock()" data-i18n="finalLockBtn">
-                  Final Submit &amp; Lock Department
                 </button>
               </div>
             </div>
@@ -692,10 +674,6 @@
             <button type="button" id="printHodPdfBtn" class="btn-secondary btn-sm" onclick="printHodDepartmentReport()"
               data-i18n="printHodPdfBtn">
               Print / Save Dept PDF
-            </button>
-            <button type="button" id="exportAllExcelBtn" class="btn-excel btn-sm" onclick="downloadAllCommittedExcel()"
-              data-i18n="exportAllExcelBtn">
-              Export Dept Excel (.xlsx)
             </button>
           </div>
         </div>
