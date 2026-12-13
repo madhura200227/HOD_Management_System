@@ -3092,7 +3092,19 @@ function getReportPdfCss_() {
     '.stat-box h4{margin:0 0 4px;font-size:9.4px;color:#581118;border-bottom:1px solid #e5e7eb;padding-bottom:2px;}' +
     '.sigs{width:100%;margin-top:8px;border-collapse:collapse;page-break-inside:avoid;break-inside:avoid;}' +
     '.sigs td{width:50%;padding-top:18px;text-align:center;font-size:9.3px;}' +
-    '.sig-line{border-top:1px solid #374151;width:72%;margin:0 auto 3px;}'
+    '.sig-line{border-top:1px solid #374151;width:72%;margin:0 auto 3px;}' +
+    '.meta tr.emp-hl td{background:#fff4c2;font-weight:bold;font-size:11.2px;color:#111827;border-color:#d97706;}' +
+    '.meta tr.emp-hl td.lbl{background:#fde68a;color:#581118;}' +
+    '.meta tr.emp-hl td.emp-name{font-size:12.6px;color:#581118;}' +
+    '.tbl td.emp-cell{background:#fff4c2;font-size:10.2px;}' +
+    '.tbl td.emp-cell strong{font-size:10.6px;color:#111827;}' +
+    '.ratio-tbl{width:100%;border-collapse:collapse;margin-bottom:7px;border:2px solid #d97706;}' +
+    '.ratio-tbl caption{caption-side:top;text-align:left;font-weight:bold;color:#581118;font-size:9.8px;padding:0 0 3px;}' +
+    '.ratio-tbl th{background:#b45309;color:#fff;padding:4px 5.5px;border:1px solid #b45309;font-size:9px;text-align:right;}' +
+    '.ratio-tbl th:first-child{text-align:left;}' +
+    '.ratio-tbl td{border:1px solid #f0c674;background:#fffbeb;padding:4px 5.5px;font-size:9.6px;text-align:right;}' +
+    '.ratio-tbl td:first-child{text-align:left;font-weight:bold;color:#1f2937;}' +
+    '.ratio-tbl td.ratio{font-weight:bold;font-size:11px;color:#581118;background:#fde68a;}'
   );
 }
 
@@ -3124,8 +3136,8 @@ function buildSingleEmployeeReportBodyHtml_(sub) {
     '<table class="meta">' +
     '<tr><td class="lbl">Submission ID</td><td>' + escapeHtml_(sub.submissionId) + '</td><td class="lbl">Timestamp</td><td>' + escapeHtml_(sub.timestamp) + '</td></tr>' +
     '<tr><td class="lbl">HOD / Authority</td><td>' + escapeHtml_(sub.hodName) + '</td><td class="lbl">Department</td><td>' + escapeHtml_(sub.department) + '</td></tr>' +
-    '<tr><td class="lbl">Employee Name</td><td>' + escapeHtml_(sub.employeeName) + '</td><td class="lbl">Biometric No</td><td>' + escapeHtml_(sub.biometricNo) + '</td></tr>' +
-    '<tr><td class="lbl">Designation</td><td>' + escapeHtml_(sub.rawDesignation) + '</td><td class="lbl">Work Category</td><td>' + escapeHtml_(sub.workCategory) + '</td></tr>' +
+    '<tr class="emp-hl"><td class="lbl">Employee Name</td><td class="emp-name">' + escapeHtml_(sub.employeeName) + '</td><td class="lbl">Biometric No</td><td>' + escapeHtml_(sub.biometricNo) + '</td></tr>' +
+    '<tr class="emp-hl"><td class="lbl">Designation</td><td>' + escapeHtml_(sub.rawDesignation) + '</td><td class="lbl">Work Category</td><td>' + escapeHtml_(sub.workCategory) + '</td></tr>' +
     '<tr><td class="lbl">In Time</td><td>' + escapeHtml_(sub.inTime || '-') + '</td><td class="lbl">Out Time</td><td>' + escapeHtml_(sub.outTime || '-') + '</td></tr>' +
     '</table>' +
     '<table class="tbl"><thead><tr><th style="width:6%;">#</th><th style="width:14%;">Section</th><th>Work Activity</th><th style="width:14%;text-align:right;">Hours</th></tr></thead><tbody>' +
@@ -3169,6 +3181,42 @@ function buildSubmissionReportHtml_(sub) {
  *  - Pages 2..N+1: Individual single-page report for each non-teaching employee.
  * @private
  */
+/**
+ * Highlighted Student : Staff ratio table for the Department PDF:
+ * Junior College only, Senior College only, and Jr + Sr combined — now and with additional staff.
+ * @private
+ */
+function buildRatioTableHtml_(rec) {
+  var staffNow = Number(rec.staffAvailable || 0);
+  var staffPlanned = Number(rec.totalStaffPlanned || 0) || (staffNow + Number(rec.additionalStaffRequired || 0));
+  var juniorTotal = Number(rec.juniorTotal || 0);
+  var rows = [
+    ['Junior College Only (XI–XII)', juniorTotal,
+      formatStaffStudentRatio_(juniorTotal, staffNow), formatStaffStudentRatio_(juniorTotal, staffPlanned)],
+    ['Senior College Only (FY–PG II)', Number(rec.seniorTotal || 0),
+      rec.seniorOnlyRatio || 'N/A', rec.seniorOnlyRatioAfter || 'N/A'],
+    ['Jr + Sr Combined (XI–PG II)', Number(rec.totalStudents || 0),
+      rec.staffStudentRatio || 'N/A', rec.ratioAfterAdditional || 'N/A']
+  ];
+  var body = '';
+  for (var i = 0; i < rows.length; i++) {
+    body +=
+      '<tr><td>' + rows[i][0] + '</td>' +
+      '<td>' + rows[i][1] + '</td>' +
+      '<td>' + staffNow + '</td>' +
+      '<td class="ratio">' + escapeHtml_(rows[i][2]) + '</td>' +
+      '<td>' + staffPlanned + '</td>' +
+      '<td class="ratio">' + escapeHtml_(rows[i][3]) + '</td></tr>';
+  }
+  return (
+    '<table class="ratio-tbl">' +
+    '<caption>Student : Staff Ratios (Staff : Students)</caption>' +
+    '<thead><tr><th>Level</th><th>Students</th><th>Staff Available</th><th>Ratio (Now)</th>' +
+    '<th>Staff incl. Additional</th><th>Ratio (With Additional)</th></tr></thead>' +
+    '<tbody>' + body + '</tbody></table>'
+  );
+}
+
 function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, deptSummaries, academicYear, generatedOn) {
   var totalWeekly = 0;
   var totalSessional = 0;
@@ -3188,8 +3236,8 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
       '<td style="text-align:center;">' + (i + 1) + '</td>' +
       '<td>' + escapeHtml_(s.submissionId) + '</td>' +
       '<td>' + escapeHtml_(s.department) + '</td>' +
-      '<td><strong>' + escapeHtml_(s.employeeName) + '</strong><br/><span style="color:#4b5563;">Bio: ' + escapeHtml_(s.biometricNo) + '</span></td>' +
-      '<td>' + escapeHtml_(s.rawDesignation) + '</td>' +
+      '<td class="emp-cell"><strong>' + escapeHtml_(s.employeeName) + '</strong><br/><span>Bio: ' + escapeHtml_(s.biometricNo) + '</span></td>' +
+      '<td class="emp-cell"><strong>' + escapeHtml_(s.rawDesignation) + '</strong></td>' +
       '<td>' + escapeHtml_((s.inTime || '-') + ' / ' + (s.outTime || '-')) + '</td>' +
       '<td style="text-align:right;">' + Number(s.regularHoursTotal || 0).toFixed(2) + '</td>' +
       '<td style="text-align:right;">' + Number(s.sessionalHoursTotal || 0).toFixed(2) + '</td>' +
@@ -3204,10 +3252,12 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
   var strengthBlocksHtml = '';
   var summaries = deptSummaries || [];
   var lockStampDisplay = '';
+  var allLocked = summaries.length > 0;
   for (var d = 0; d < summaries.length; d++) {
     var rec = summaries[d];
     if (rec.department) deptSet[rec.department] = true;
     if (rec.lockedTimestamp) lockStampDisplay = rec.lockedTimestamp;
+    if (!rec.isLocked) allLocked = false;
     var juniorRowsHtml = '';
     var seniorRowsHtml = '';
 
@@ -3291,15 +3341,12 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
       '</div></td>' +
       '<td style="padding-left:4px;"><div class="stat-box">' +
       '<h4>3. Statistical Data &amp; Student : Staff Ratios</h4>' +
-      '<strong>Senior Only Ratio (FY–PG II):</strong> ' + escapeHtml_(rec.seniorOnlyRatio || 'N/A') +
-      ' &nbsp;|&nbsp; <strong>With Addl.:</strong> ' + escapeHtml_(rec.seniorOnlyRatioAfter || 'N/A') + '<br/>' +
-      '<strong>Jr + Sr Combined Ratio (XI–PG II):</strong> ' + escapeHtml_(rec.staffStudentRatio || 'N/A') +
-      ' &nbsp;|&nbsp; <strong>With Addl.:</strong> ' + escapeHtml_(rec.ratioAfterAdditional || 'N/A') + '<br/>' +
       '<strong>Total Practical Batches:</strong> ' + Number(rec.totalPracticalBatches || 0) +
       ' (Grant: ' + Number(rec.totalBatchesGrant || 0) + ', Non-Grant: ' + Number(rec.totalBatchesNonGrant || 0) + ')<br/>' +
       '<strong>Student Split:</strong> Jr ' + Number(rec.juniorTotal || 0) + ' + Sr ' + Number(rec.seniorTotal || 0) + ' = ' + Number(rec.totalStudents || 0) +
       '</div></td>' +
       '</tr></table>' +
+      buildRatioTableHtml_(rec) +
       (rec.remarks ? '<p style="margin:2px 0 4px;font-size:8.9px;color:#374151;"><strong>Department Remarks:</strong> ' + escapeHtml_(rec.remarks) + '</p>' : '') +
       '</div>';
   }
@@ -3315,7 +3362,7 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
     '</div>' +
     '<table class="meta">' +
     '<tr><td class="lbl">HOD / Authority</td><td>' + escapeHtml_(hodName) + '</td><td class="lbl">Department(s)</td><td>' + escapeHtml_(deptLabel) + '</td></tr>' +
-    '<tr><td class="lbl">Academic Year</td><td>' + escapeHtml_(academicYear || '2026-27') + '</td><td class="lbl">Submission Status</td><td>FINAL SUBMITTED &amp; LOCKED' + (lockStampDisplay ? ' (' + escapeHtml_(lockStampDisplay) + ')' : '') + ' | Printed: ' + escapeHtml_(generatedOn) + '</td></tr>' +
+    '<tr><td class="lbl">Academic Year</td><td>' + escapeHtml_(academicYear || '2026-27') + '</td><td class="lbl">Submission Status</td><td>' + (allLocked ? 'FINAL SUBMITTED &amp; LOCKED' + (lockStampDisplay ? ' (' + escapeHtml_(lockStampDisplay) + ')' : '') : 'SUBMITTED') + ' | Printed: ' + escapeHtml_(generatedOn) + '</td></tr>' +
     '</table>' +
     strengthBlocksHtml +
     '<p style="margin:4px 0 3px;font-weight:bold;color:#581118;font-size:9.6px;">4. Non-Teaching Employee Work Distribution Summary</p>' +
