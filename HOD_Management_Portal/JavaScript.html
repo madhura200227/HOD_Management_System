@@ -55,8 +55,6 @@
       exportHodPdfBtn: 'Download Dept PDF Report',
       printHodPdfBtn: 'Print / Save Dept PDF',
       printReceiptBtn: 'Print / Save PDF',
-      downloadExcelBtn: 'Download Excel (.xlsx)',
-      exportAllExcelBtn: 'Export Dept Excel (.xlsx)',
       generatingBtn: 'Generating...',
       empSignLabel: 'Employee Signature',
       hodSignLabel: 'HOD / Authority Signature',
@@ -279,8 +277,6 @@
       exportHodPdfBtn: 'विभाग पीडीएफ अहवाल डाउनलोड',
       printHodPdfBtn: 'विभाग PDF प्रिंट / सेव्ह करा',
       printReceiptBtn: 'प्रिंट / PDF सेव्ह करा',
-      downloadExcelBtn: 'एक्सेल डाउनलोड (.xlsx)',
-      exportAllExcelBtn: 'विभाग एक्सेल (.xlsx) मध्ये काढा',
       generatingBtn: 'तयार होत आहे...',
       empSignLabel: 'कर्मचाऱ्याची स्वाक्षरी',
       hodSignLabel: 'विभागप्रमुख / प्राधिकृत स्वाक्षरी',
@@ -1631,63 +1627,6 @@
       .exportSubmissionPdf(APP_STATE.lastReceipt.submissionId, APP_STATE.hodSessionToken);
   }
 
-  function downloadSubmissionExcel() {
-    if (!APP_STATE.lastReceipt || !APP_STATE.lastReceipt.submissionId) return;
-    var btn = document.getElementById('downloadExcelBtn');
-    var origText = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = t('generatingBtn');
-
-    google.script.run
-      .withSuccessHandler(function (res) {
-        btn.disabled = false;
-        btn.textContent = origText;
-        if (!res || !res.ok) {
-          showAlert('error', t('errTitle'), (res && (APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn)) || 'Excel failed.');
-          return;
-        }
-        triggerBase64Download(res.fileName, res.mimeType, res.base64Data);
-      })
-      .withFailureHandler(function (err) {
-        btn.disabled = false;
-        btn.textContent = origText;
-        showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
-      })
-      .exportSubmissionExcel(APP_STATE.lastReceipt.submissionId, APP_STATE.hodSessionToken);
-  }
-
-  function downloadAllCommittedExcel() {
-    var hodName = document.getElementById('hodSelect').value;
-    if (!hodName) {
-      showAlert('error', t('errTitle'), t('errSelectHodFirst'));
-      return;
-    }
-    var btn = document.getElementById('exportAllExcelBtn');
-    var origText = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = t('generatingBtn');
-
-    var deptOnly = document.getElementById('filterBySelectedDeptCheck').checked;
-    var dept = deptOnly ? document.getElementById('departmentSelect').value : '';
-
-    google.script.run
-      .withSuccessHandler(function (res) {
-        btn.disabled = false;
-        btn.textContent = origText;
-        if (!res || !res.ok) {
-          showAlert('error', t('errTitle'), (res && (APP_STATE.lang === 'mr' ? res.messageMr : res.messageEn)) || 'Excel export failed.');
-          return;
-        }
-        triggerBase64Download(res.fileName, res.mimeType, res.base64Data);
-      })
-      .withFailureHandler(function (err) {
-        btn.disabled = false;
-        btn.textContent = origText;
-        showAlert('error', t('errTitle'), err && err.message ? err.message : String(err));
-      })
-      .exportAllCommittedExcel(hodName, dept, APP_STATE.hodSessionToken);
-  }
-
   function downloadHodDepartmentPdf() {
     var hodName = document.getElementById('hodSelect').value;
     if (!hodName) {
@@ -2186,7 +2125,6 @@
           var pdfBtn = document.getElementById('exportHodPdfBtn');
           var receiptDeptBtn = document.getElementById('receiptDeptPdfBtn');
           var printBtn = document.getElementById('printHodPdfBtn');
-          var xlsBtn = document.getElementById('exportAllExcelBtn');
           var gateHint = document.getElementById('deptPdfGateHint');
 
           var hasAnyHodStrength = false;
@@ -2206,13 +2144,11 @@
               }
             });
           }
-          var disableExcel = !selectedHod || APP_STATE.requiresLogin || (rows.length === 0 && !hasAnyHodStrength);
           // Department PDF is available as soon as Step 2 (student strength & staffing) is saved.
           var disableDeptPdf = !selectedHod || APP_STATE.requiresLogin || !hasAnyHodStrength;
           if (pdfBtn) pdfBtn.disabled = disableDeptPdf;
           if (receiptDeptBtn) receiptDeptBtn.disabled = disableDeptPdf;
           if (printBtn) printBtn.disabled = disableDeptPdf;
-          if (xlsBtn) xlsBtn.disabled = disableExcel;
           if (gateHint) {
             gateHint.textContent = selectedHod && !APP_STATE.requiresLogin
               ? (hasAnyHodStrength ? t('deptPdfGateReady') : t('deptPdfGateWait'))

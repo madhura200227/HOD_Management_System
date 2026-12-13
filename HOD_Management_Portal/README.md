@@ -49,10 +49,10 @@ HOD_Management_Portal/
    - Required fields, finite non-negative numeric checks, configurable per-activity and total hour limits (`Config` tab), server-side verification against `HOD_Department_Map`, `Employee_Master`, and `Work_Activities`, `LockService` concurrency protection, and duplicate-submission prevention per `(Biometric, Employee, Department, Work Period)`.
 6. **Append-Only Historical Storage & Audit Log**
    - Appends every submission to `Work_Submissions` (summary + JSON/text breakdown) and `Submission_Activity_Details` (normalized per-activity rows). Never overwrites existing records or `Form responses 1`.
-7. **Per-HOD Privacy, Multi-Page PDF Report & Excel (`.xlsx`) Export**
+7. **Per-HOD Privacy & Multi-Page PDF Reports (PDF only, no Excel export)**
    - **Recent Saved Submissions** and exports are strictly scoped to the **selected HOD**, so every HOD sees only their own submitted records.
    - **Department PDF Report** (`exportHodDepartmentPdf` & `printHodDepartmentReport`): **Page 1** contains the summary table of all saved submissions for that HOD's department(s), followed immediately by **one dedicated single-page report per employee** (`Pages 2..N+1`).
-   - Individual receipts also provide **Download Employee PDF**, **Print / Save PDF**, and **Download Excel (`.xlsx`)**.
+   - Individual receipts also provide **Download Employee PDF** and **Print / Save PDF**.
 
 ---
 
@@ -121,8 +121,7 @@ Create/replace the following files in the Apps Script editor using the exact nam
    - Enter large Sessional hours (e.g., `150` hrs on a `Lab Attendant` sessional duty with valid weekly `<= 100` hrs) -> verify it succeeds (Sessional has no limit).
 4. **Bilingual Switching:**
    - Toggle `English` <-> `मराठी` after entering hours -> verify UI translates cleanly while preserving selections and entered hours.
-5. **Per-HOD Submissions, Multi-Page Department PDF Report & Excel Export:**
+5. **Per-HOD Submissions & Multi-Page Department PDF Report:**
    - Verify **Your Saved Submissions** is empty until an HOD is selected, and once selected, shows **only** that HOD's own submitted records.
    - Click **Download Dept PDF Report** / **Print / Save Dept PDF** -> verify **Page 1** shows the summary table of all saved employees for that HOD/department, followed by individual single-page reports for each submitted employee (`Pages 2..N+1`).
-   - Click **Export Dept Excel (`.xlsx`)** -> verify only that HOD's committed records are exported.
    - Attempt to submit the exact same employee + department + period again -> verify duplicate prevention error appears with the existing `Submission ID`.
