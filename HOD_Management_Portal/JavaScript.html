@@ -122,7 +122,7 @@
       dashStatusLabel: 'Submission Status',
       dashMyDeptsOnly: "Show selected HOD's department(s) only",
       dashAllYears: 'Default Year',
-      dashFilterAll: 'All',
+      dashFilterAll: '-- Select Category --',
       dashFilterGrant: 'Has Grant Students',
       dashFilterNonGrant: 'Has Non-Grant Students',
       dashFilterBoth: 'Both Grant & Non-Grant',
@@ -346,7 +346,7 @@
       dashStatusLabel: 'स्थिती (Status)',
       dashMyDeptsOnly: 'फक्त निवडलेल्या विभागप्रमुखांचे विभाग दाखवा',
       dashAllYears: 'सध्याचे वर्ष',
-      dashFilterAll: 'सर्व',
+      dashFilterAll: '-- प्रकार निवडा --',
       dashFilterGrant: 'अनुदानित विद्यार्थी असलेले',
       dashFilterNonGrant: 'विनाअनुदानित विद्यार्थी असलेले',
       dashFilterBoth: 'अनुदानित व विनाअनुदानित दोन्ही',
@@ -2315,12 +2315,11 @@
 
   function syncFilterDropdownLabels() {
     var fSel = document.getElementById('dashFundingFilter');
-    if (fSel && fSel.options.length >= 5) {
+    if (fSel && fSel.options.length >= 4) {
       fSel.options[0].textContent = t('dashFilterAll');
       fSel.options[1].textContent = t('dashFilterGrant');
       fSel.options[2].textContent = t('dashFilterNonGrant');
       fSel.options[3].textContent = t('dashFilterBoth');
-      fSel.options[4].textContent = t('dashFilterNone');
     }
     var sSel = document.getElementById('dashStatusFilter');
     if (sSel && sSel.options.length >= 6) {
