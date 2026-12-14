@@ -634,6 +634,11 @@ function mapDesignationToCategory_(rawDesignation, department) {
   var dept = normalizeSpaces_(department).toLowerCase();
   var isLabDept = LAB_DEPARTMENTS.indexOf(dept) !== -1;
 
+  // Peons / attendants posted in the Library do Library Attendant work (label stays as recorded)
+  if (dept === 'library' && (d === 'peon' || d === 'office peon' || d === 'lab attendant')) {
+    return 'Library Attendant';
+  }
+
   // Departmental Peon / Clerk in a lab department -> lab duties (label stays Peon / Clerk)
   if (isLabDept && (d === 'peon' || d === 'office peon')) {
     return 'Lab Attendant';
