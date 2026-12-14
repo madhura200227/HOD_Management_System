@@ -375,7 +375,20 @@ function ensureWorkActivitiesSheet_(ss) {
     'Is_Active'
   ];
   var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.WORK_ACTIVITIES, headers, '#7A1C24');
-  if (sheet.getLastRow() > 1) return sheet;
+  if (sheet.getLastRow() > 1) {
+    // Append any seed activities added since the sheet was first filled; existing rows are left untouched
+    var existingIds = {};
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues().forEach(function(r) {
+      existingIds[normalizeSpaces_(r[0])] = true;
+    });
+    var missing = getWorkActivitiesSeedData_().filter(function(r) {
+      return !existingIds[r[0]];
+    });
+    if (missing.length) {
+      sheet.getRange(sheet.getLastRow() + 1, 1, missing.length, headers.length).setValues(missing);
+    }
+    return sheet;
+  }
 
   var rows = getWorkActivitiesSeedData_();
   sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
