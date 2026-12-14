@@ -515,7 +515,20 @@ function ensureWorkActivitiesSheet_(ss) {
     'Is_Active'
   ];
   var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.WORK_ACTIVITIES, headers, '#7A1C24');
-  if (sheet.getLastRow() > 1) return sheet;
+  if (sheet.getLastRow() > 1) {
+    // Append any seed activities added since the sheet was first filled; existing rows are left untouched
+    var existingIds = {};
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues().forEach(function(r) {
+      existingIds[normalizeSpaces_(r[0])] = true;
+    });
+    var missing = getWorkActivitiesSeedData_().filter(function(r) {
+      return !existingIds[r[0]];
+    });
+    if (missing.length) {
+      sheet.getRange(sheet.getLastRow() + 1, 1, missing.length, headers.length).setValues(missing);
+    }
+    return sheet;
+  }
 
   var rows = getWorkActivitiesSeedData_();
   sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
@@ -983,7 +996,7 @@ function isNovember2026Entry_(tsVal) {
 }
 
 /**
- * Maps raw employee designation + department to one of the 6 PDF work categories.
+ * Maps raw employee designation + department to one of the 8 work categories.
  */
 /**
  * Person-specific job type overrides, keyed by Biometric No.
@@ -1030,6 +1043,18 @@ function mapDesignationToCategory_(rawDesignation, department) {
   var d = normalizeSpaces_(rawDesignation).toLowerCase();
   var dept = normalizeSpaces_(department).toLowerCase();
   var isLabDept = LAB_DEPARTMENTS.indexOf(dept) !== -1;
+
+  // Everyone in the Examination department does examination work (label stays as recorded)
+  if (dept === 'examination') {
+    return 'Examination Staff';
+  }
+  if (d === 'system administrator' || d === 'system admin') {
+    return 'System Administrator';
+  }
+  // Peons / attendants posted in the Library do Library Attendant work (label stays as recorded)
+  if (dept === 'library' && (d === 'peon' || d === 'office peon' || d === 'lab attendant')) {
+    return 'Library Attendant';
+  }
 
   // Departmental Peon / Clerk in a lab department -> lab duties (label stays Peon / Clerk)
   if (isLabDept && (d === 'peon' || d === 'office peon')) {
@@ -1310,6 +1335,34 @@ function getWorkActivitiesSeedData_() {
       'अभिलेख, अहवाल व प्रशासकीय कामकाज', 'Session 6', 'TRUE'],
     ['OC-05', 'Office Clerk', 'कार्यालयीन लिपिक', 'Regular', REG_EN, REG_MR, 5,
       'Tea and meal service',
-      'चहा व भोजना', 'Session 6', 'TRUE']
+      'चहा व भोजना', 'Session 6', 'TRUE'],
+
+    // 7. System Administrator
+    ['SA-01', 'System Administrator', 'प्रणाली प्रशासक', 'Regular', REG_EN, REG_MR, 1,
+      'ERP management, monitoring & implementation',
+      'ERP व्यवस्थापन, देखरेख व अंमलबजावणी', 'System Admin', 'TRUE'],
+    ['SA-02', 'System Administrator', 'प्रणाली प्रशासक', 'Regular', REG_EN, REG_MR, 2,
+      'Student, faculty & administrative data operations',
+      'विद्यार्थी, प्राध्यापक व प्रशासकीय माहितीचे कामकाज', 'System Admin', 'TRUE'],
+    ['SA-03', 'System Administrator', 'प्रणाली प्रशासक', 'Regular', REG_EN, REG_MR, 3,
+      'Student support & institutional coordination',
+      'विद्यार्थी सहाय्य व संस्थात्मक समन्वय', 'System Admin', 'TRUE'],
+    ['SA-04', 'System Administrator', 'प्रणाली प्रशासक', 'Regular', REG_EN, REG_MR, 4,
+      'Website, social media & digital communication',
+      'संकेतस्थळ, समाजमाध्यमे व डिजिटल संवाद', 'System Admin', 'TRUE'],
+    ['SA-05', 'System Administrator', 'प्रणाली प्रशासक', 'Regular', REG_EN, REG_MR, 5,
+      'Tea and lunch',
+      'चहा व भोजन', 'System Admin', 'TRUE'],
+
+    // 8. Examination Staff (everyone in the Examination department)
+    ['EX-01', 'Examination Staff', 'परीक्षा विभाग कर्मचारी', 'Regular', REG_EN, REG_MR, 1,
+      'Work before examination',
+      'परीक्षेपूर्वीचे कामकाज', 'Examination', 'TRUE'],
+    ['EX-02', 'Examination Staff', 'परीक्षा विभाग कर्मचारी', 'Regular', REG_EN, REG_MR, 2,
+      'Examination work',
+      'परीक्षा कालावधीतील कामकाज', 'Examination', 'TRUE'],
+    ['EX-03', 'Examination Staff', 'परीक्षा विभाग कर्मचारी', 'Regular', REG_EN, REG_MR, 3,
+      'Work after examination',
+      'परीक्षेनंतरचे कामकाज', 'Examination', 'TRUE']
   ];
 }
