@@ -1044,6 +1044,10 @@ function mapDesignationToCategory_(rawDesignation, department) {
   var dept = normalizeSpaces_(department).toLowerCase();
   var isLabDept = LAB_DEPARTMENTS.indexOf(dept) !== -1;
 
+  // Everyone in the Examination department does examination work (label stays as recorded)
+  if (dept === 'examination') {
+    return 'Examination Staff';
+  }
   if (d === 'system administrator' || d === 'system admin') {
     return 'System Administrator';
   }
@@ -1348,6 +1352,17 @@ function getWorkActivitiesSeedData_() {
       'संकेतस्थळ, समाजमाध्यमे व डिजिटल संवाद', 'System Admin', 'TRUE'],
     ['SA-05', 'System Administrator', 'प्रणाली प्रशासक', 'Regular', REG_EN, REG_MR, 5,
       'Tea and lunch',
-      'चहा व भोजन', 'System Admin', 'TRUE']
+      'चहा व भोजन', 'System Admin', 'TRUE'],
+
+    // 8. Examination Staff (everyone in the Examination department)
+    ['EX-01', 'Examination Staff', 'परीक्षा विभाग कर्मचारी', 'Regular', REG_EN, REG_MR, 1,
+      'Work before examination',
+      'परीक्षेपूर्वीचे कामकाज', 'Examination', 'TRUE'],
+    ['EX-02', 'Examination Staff', 'परीक्षा विभाग कर्मचारी', 'Regular', REG_EN, REG_MR, 2,
+      'Examination work',
+      'परीक्षा कालावधीतील कामकाज', 'Examination', 'TRUE'],
+    ['EX-03', 'Examination Staff', 'परीक्षा विभाग कर्मचारी', 'Regular', REG_EN, REG_MR, 3,
+      'Work after examination',
+      'परीक्षेनंतरचे कामकाज', 'Examination', 'TRUE']
   ];
 }
