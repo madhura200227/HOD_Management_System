@@ -383,8 +383,8 @@ function submitWorkDistribution(payload) {
     if (!employeeRecordId || !employeeName) fieldErrors.employeeName = 'Employee selection is required / कर्मचाऱ्याची निवड आवश्यक आहे.';
     if (!biometricNo) fieldErrors.biometricNo = 'Biometric Number is required / बायोमेट्रिक क्रमांक आवश्यक आहे.';
     if (!rawDesignation) fieldErrors.rawDesignation = 'Designation is required / पदनाम आवश्यक आहे.';
-    if (!inTime) fieldErrors.inTime = 'Valid In Time is required / कामावर येण्याची वैध वेळ आवश्यक आहे.';
-    if (!outTime) fieldErrors.outTime = 'Valid Out Time is required / कामावरून जाण्याची वैध वेळ आवश्यक आहे.';
+    if (!inTime) fieldErrors.inTime = 'College In Time (when you enter college) is compulsory / महाविद्यालयात येण्याची वेळ भरणे अनिवार्य आहे.';
+    if (!outTime) fieldErrors.outTime = 'College Out Time (when you leave college) is compulsory / महाविद्यालयातून जाण्याची वेळ भरणे अनिवार्य आहे.';
     if (!confirmedDeclaration) {
       fieldErrors.confirmedDeclaration = 'Please confirm the verification checkbox / कृपया पडताळणी संमती तपासा.';
     }
@@ -2906,7 +2906,7 @@ function buildSingleEmployeeReportBodyHtml_(sub) {
     '<tr><td class="lbl">HOD / Authority</td><td>' + escapeHtml_(sub.hodName) + '</td><td class="lbl">Department</td><td>' + escapeHtml_(sub.department) + '</td></tr>' +
     '<tr class="emp-hl"><td class="lbl">Employee Name</td><td class="emp-name">' + escapeHtml_(sub.employeeName) + '</td><td class="lbl">Biometric No</td><td>' + escapeHtml_(sub.biometricNo) + '</td></tr>' +
     '<tr class="emp-hl"><td class="lbl">Designation</td><td>' + escapeHtml_(sub.rawDesignation) + '</td><td class="lbl">Work Category</td><td>' + escapeHtml_(sub.workCategory) + '</td></tr>' +
-    '<tr><td class="lbl">In Time</td><td>' + escapeHtml_(sub.inTime || '-') + '</td><td class="lbl">Out Time</td><td>' + escapeHtml_(sub.outTime || '-') + '</td></tr>' +
+    '<tr><td class="lbl">College In Time (entered college)</td><td>' + escapeHtml_(sub.inTime || '-') + '</td><td class="lbl">College Out Time (left college)</td><td>' + escapeHtml_(sub.outTime || '-') + '</td></tr>' +
     '</table>' +
     '<table class="tbl"><thead><tr><th style="width:6%;">#</th><th style="width:14%;">Section</th><th>Work Activity</th><th style="width:14%;text-align:right;">Hours</th></tr></thead><tbody>' +
     rowsHtml +
@@ -3141,7 +3141,7 @@ function buildHodDepartmentPdfHtml_(hodName, departmentFilter, submissions, dept
     '<th>Department</th>' +
     '<th>Employee (Biometric)</th>' +
     '<th>Designation</th>' +
-    '<th>In / Out</th>' +
+    '<th>College In / Out Time</th>' +
     '<th style="text-align:right;">Weekly</th>' +
     '<th style="text-align:right;">Sessional</th>' +
     '<th style="text-align:right;">Total Hrs</th>' +

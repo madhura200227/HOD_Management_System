@@ -106,7 +106,7 @@
                 <h2 data-i18n="step1Title">Select Your Name</h2>
                 <p class="card-desc" data-i18n="step1Desc">
                   Select your own name from the staff list. Your Department, Biometric Number and Designation fill in
-                  automatically. Enter your In Time and Out Time yourself.
+                  automatically. Enter the time you entered college (In Time) and left college (Out Time) yourself — both are compulsory.
                 </p>
               </div>
             </div>
@@ -173,21 +173,21 @@
               <!-- In Time & Out Time -->
               <div class="form-field">
                 <label for="inTimeInput">
-                  <span data-i18n="inTimeLabel">In Time (Arrival)</span>
+                  <span data-i18n="inTimeLabel">College In Time (when you enter college)</span>
                   <span class="req" aria-hidden="true">*</span>
                 </label>
                 <input type="time" id="inTimeInput" name="inTime" required />
-                <small class="field-hint" data-i18n="inTimeHint">e.g. 10:00 AM</small>
+                <small class="field-hint" data-i18n="inTimeHint">Compulsory • e.g. 10:00 AM</small>
                 <small class="field-error" id="err-inTime" aria-live="polite"></small>
               </div>
 
               <div class="form-field">
                 <label for="outTimeInput">
-                  <span data-i18n="outTimeLabel">Out Time (Departure)</span>
+                  <span data-i18n="outTimeLabel">College Out Time (when you leave college)</span>
                   <span class="req" aria-hidden="true">*</span>
                 </label>
                 <input type="time" id="outTimeInput" name="outTime" required />
-                <small class="field-hint" data-i18n="outTimeHint">e.g. 05:30 PM</small>
+                <small class="field-hint" data-i18n="outTimeHint">Compulsory • e.g. 05:30 PM</small>
                 <small class="field-error" id="err-outTime" aria-live="polite"></small>
               </div>
             </div>
