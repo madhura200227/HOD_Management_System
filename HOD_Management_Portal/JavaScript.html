@@ -39,6 +39,7 @@
     'Library Attendant': { en: 'Library Attendant', mr: 'ग्रंथालय परिचर' },
     'Library Clerk': { en: 'Library Clerk', mr: 'ग्रंथालय लिपिक' },
     'Office Clerk': { en: 'Office Clerk', mr: 'कार्यालयीन लिपिक' },
+    'System Administrator': { en: 'System Administrator', mr: 'प्रणाली प्रशासक' },
     'Other (Not Mapped)': { en: 'Other / Administrative', mr: 'इतर / प्रशासकीय' }
   };
 
@@ -219,7 +220,7 @@
         return 'Weekly: ' + regTot + '/' + maxWeekly + ' hrs • Sessional: ' + sesTot + ' hrs (No limit) • Total: ' + grandTot + ' hrs (Min ' + minTot + ' hrs)';
       },
       unsupportedMsg: function (desig) {
-        return 'Employee designation "' + desig + '" falls outside the six standard categories (Office Peon, Lab Attendant, Lab Assistant, Library Attendant, Library Clerk, Office Clerk). No irrelevant activities are displayed.';
+        return 'Employee designation "' + desig + '" falls outside the standard categories (Office Peon, Lab Attendant, Lab Assistant, Library Attendant, Library Clerk, Office Clerk, System Administrator). No irrelevant activities are displayed.';
       },
       errTitle: 'Validation / Submission Error',
       okTitle: 'Submission Successful',
@@ -472,7 +473,7 @@
         return 'साप्ताहिक: ' + regTot + '/' + maxWeekly + ' तास • सत्रनिहाय: ' + sesTot + ' तास (अमर्यादित) • एकूण: ' + grandTot + ' तास (किमान ' + minTot + ' तास)';
       },
       unsupportedMsg: function (desig) {
-        return 'कर्मचाऱ्याचे पदनाम "' + desig + '" हे सहा मानक श्रेणींमध्ये (Office Peon, Lab Attendant, Lab Assistant, Library Attendant, Library Clerk, Office Clerk) येत नाही. त्यामुळे अप्रासंगिक कामे दाखवलेली नाहीत.';
+        return 'कर्मचाऱ्याचे पदनाम "' + desig + '" हे मानक श्रेणींमध्ये (Office Peon, Lab Attendant, Lab Assistant, Library Attendant, Library Clerk, Office Clerk, System Administrator) येत नाही. त्यामुळे अप्रासंगिक कामे दाखवलेली नाहीत.';
       },
       errTitle: 'तपासणी / सबमिशन त्रुटी',
       okTitle: 'नोंद यशस्वीरित्या जतन झाली',

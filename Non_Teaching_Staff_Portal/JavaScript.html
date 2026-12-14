@@ -28,6 +28,7 @@
     'Library Attendant': { en: 'Library Attendant', mr: 'ग्रंथालय परिचर' },
     'Library Clerk': { en: 'Library Clerk', mr: 'ग्रंथालय लिपिक' },
     'Office Clerk': { en: 'Office Clerk', mr: 'कार्यालयीन लिपिक' },
+    'System Administrator': { en: 'System Administrator', mr: 'प्रणाली प्रशासक' },
     'Other (Not Mapped)': { en: 'Other / Administrative', mr: 'इतर / प्रशासकीय' }
   };
 
@@ -92,7 +93,7 @@
         return 'Weekly: ' + regTot + '/' + maxWeekly + ' hrs • Sessional: ' + sesTot + ' hrs (No limit) • Total: ' + grandTot + ' hrs (Min ' + minTot + ' hrs)';
       },
       unsupportedMsg: function (desig) {
-        return 'Your designation "' + desig + '" is outside the six standard categories (Office Peon, Lab Attendant, Lab Assistant, Library Attendant, Library Clerk, Office Clerk), so this form does not apply. Please contact your HOD / office.';
+        return 'Your designation "' + desig + '" is outside the standard categories (Office Peon, Lab Attendant, Lab Assistant, Library Attendant, Library Clerk, Office Clerk, System Administrator), so this form does not apply. Please contact your HOD / office.';
       },
       errTitle: 'Please check the form',
       okTitle: 'Saved successfully',
@@ -169,7 +170,7 @@
         return 'साप्ताहिक: ' + regTot + '/' + maxWeekly + ' तास • सत्रनिहाय: ' + sesTot + ' तास (अमर्यादित) • एकूण: ' + grandTot + ' तास (किमान ' + minTot + ' तास)';
       },
       unsupportedMsg: function (desig) {
-        return 'आपले पदनाम "' + desig + '" हे सहा मानक श्रेणींमध्ये (Office Peon, Lab Attendant, Lab Assistant, Library Attendant, Library Clerk, Office Clerk) येत नाही, त्यामुळे हा फॉर्म लागू नाही. कृपया विभागप्रमुख / कार्यालयाशी संपर्क साधा.';
+        return 'आपले पदनाम "' + desig + '" हे मानक श्रेणींमध्ये (Office Peon, Lab Attendant, Lab Assistant, Library Attendant, Library Clerk, Office Clerk, System Administrator) येत नाही, त्यामुळे हा फॉर्म लागू नाही. कृपया विभागप्रमुख / कार्यालयाशी संपर्क साधा.';
       },
       errTitle: 'कृपया फॉर्म तपासा',
       okTitle: 'नोंद यशस्वीरित्या जतन झाली',

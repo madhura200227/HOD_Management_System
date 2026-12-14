@@ -24,7 +24,8 @@ var SUPPORTED_WORK_CATEGORIES = [
   'Lab Assistant',
   'Library Attendant',
   'Library Clerk',
-  'Office Clerk'
+  'Office Clerk',
+  'System Administrator'
 ];
 
 /**

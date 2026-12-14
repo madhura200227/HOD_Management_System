@@ -996,7 +996,7 @@ function isNovember2026Entry_(tsVal) {
 }
 
 /**
- * Maps raw employee designation + department to one of the 6 PDF work categories.
+ * Maps raw employee designation + department to one of the 8 work categories.
  */
 /**
  * Person-specific job type overrides, keyed by Biometric No.
@@ -1044,6 +1044,9 @@ function mapDesignationToCategory_(rawDesignation, department) {
   var dept = normalizeSpaces_(department).toLowerCase();
   var isLabDept = LAB_DEPARTMENTS.indexOf(dept) !== -1;
 
+  if (d === 'system administrator' || d === 'system admin') {
+    return 'System Administrator';
+  }
   // Peons / attendants posted in the Library do Library Attendant work (label stays as recorded)
   if (dept === 'library' && (d === 'peon' || d === 'office peon' || d === 'lab attendant')) {
     return 'Library Attendant';
@@ -1328,6 +1331,23 @@ function getWorkActivitiesSeedData_() {
       'अभिलेख, अहवाल व प्रशासकीय कामकाज', 'Session 6', 'TRUE'],
     ['OC-05', 'Office Clerk', 'कार्यालयीन लिपिक', 'Regular', REG_EN, REG_MR, 5,
       'Tea and meal service',
-      'चहा व भोजना', 'Session 6', 'TRUE']
+      'चहा व भोजना', 'Session 6', 'TRUE'],
+
+    // 7. System Administrator
+    ['SA-01', 'System Administrator', 'प्रणाली प्रशासक', 'Regular', REG_EN, REG_MR, 1,
+      'ERP management, monitoring & implementation',
+      'ERP व्यवस्थापन, देखरेख व अंमलबजावणी', 'System Admin', 'TRUE'],
+    ['SA-02', 'System Administrator', 'प्रणाली प्रशासक', 'Regular', REG_EN, REG_MR, 2,
+      'Student, faculty & administrative data operations',
+      'विद्यार्थी, प्राध्यापक व प्रशासकीय माहितीचे कामकाज', 'System Admin', 'TRUE'],
+    ['SA-03', 'System Administrator', 'प्रणाली प्रशासक', 'Regular', REG_EN, REG_MR, 3,
+      'Student support & institutional coordination',
+      'विद्यार्थी सहाय्य व संस्थात्मक समन्वय', 'System Admin', 'TRUE'],
+    ['SA-04', 'System Administrator', 'प्रणाली प्रशासक', 'Regular', REG_EN, REG_MR, 4,
+      'Website, social media & digital communication',
+      'संकेतस्थळ, समाजमाध्यमे व डिजिटल संवाद', 'System Admin', 'TRUE'],
+    ['SA-05', 'System Administrator', 'प्रणाली प्रशासक', 'Regular', REG_EN, REG_MR, 5,
+      'Tea and lunch',
+      'चहा व भोजन', 'System Admin', 'TRUE']
   ];
 }
