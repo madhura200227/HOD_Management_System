@@ -200,6 +200,13 @@
       thDept: 'Department',
       thEmp: 'Employee (Biometric)',
       thInOut: 'College In / Out Time',
+      cleaningTitle: 'Cleaning Work – Yes / No',
+      cleaningQOfficePeon: 'Do you clean classrooms (झाडू मारणे व फरशी पुसणे)?',
+      cleaningQLibraryAttendant: 'Do you clean the library or study room (झाडू मारणे व फरशी पुसणे)?',
+      cleaningQLabAttendant: 'Do you clean the laboratory or departmental classrooms (झाडू मारणे व फरशी पुसणे)?',
+      cleaningYes: 'Yes',
+      cleaningNo: 'No',
+      cleaningRequired: 'Please select Yes or No.',
       thDesig: 'Designation / Category',
       thHours: 'Total Hours',
       noHistory: 'No submissions recorded yet.',
@@ -453,6 +460,13 @@
       thDept: 'विभाग',
       thEmp: 'कर्मचारी (बायोमेट्रिक)',
       thInOut: 'महाविद्यालयात येण्याची / जाण्याची वेळ',
+      cleaningTitle: 'स्वच्छतेचे काम – होय / नाही',
+      cleaningQOfficePeon: 'आपण वर्गखोल्यांची स्वच्छता (झाडू मारणे व फरशी पुसणे) करता का?',
+      cleaningQLibraryAttendant: 'आपण ग्रंथालय किंवा अभ्यासिकेची स्वच्छता (झाडू मारणे व फरशी पुसणे) करता का?',
+      cleaningQLabAttendant: 'आपण प्रयोगशाळा किंवा विभागातील वर्गखोल्यांची स्वच्छता (झाडू मारणे व फरशी पुसणे) करता का?',
+      cleaningYes: 'होय',
+      cleaningNo: 'नाही',
+      cleaningRequired: 'कृपया होय किंवा नाही निवडा.',
       thDesig: 'पदनाम / श्रेणी',
       thHours: 'एकूण तास',
       noHistory: 'अद्याप कोणतीही नोंद जतन झालेली नाही.',
@@ -1142,6 +1156,7 @@
   }
 
   function clearAutoPopulatedFields() {
+    updateCleaningQuestion('');
     APP_STATE.selectedEmployee = null;
     APP_STATE.currentHoursDraft = {};
 
@@ -1205,6 +1220,7 @@
     container.innerHTML = '';
 
     var cat = emp.workCategory;
+    updateCleaningQuestion(cat, preserveHours);
     if (APP_STATE.supportedCategories.indexOf(cat) === -1) {
       container.classList.add('hidden');
       totalsBox.classList.add('hidden');
@@ -1451,6 +1467,10 @@
     if (!desig) { setFieldError('rawDesignation', 'designationSelect', t('errRequired')); valid = false; }
     if (!inTime) { setFieldError('inTime', 'inTimeInput', t('errRequired')); valid = false; }
     if (!outTime) { setFieldError('outTime', 'outTimeInput', t('errRequired')); valid = false; }
+    if (APP_STATE.selectedEmployee && CLEANING_QUESTION_KEYS[APP_STATE.selectedEmployee.workCategory] && !getCleaningAnswer()) {
+      setFieldError('cleaningWork', 'cleaningYes', t('cleaningRequired'));
+      valid = false;
+    }
     if (!confirmed) {
       setFieldError('confirmedDeclaration', 'declarationCheck', t('errRequired'));
       valid = false;
@@ -1518,6 +1538,7 @@
         rawDesignation: desig,
         inTime: inTime,
         outTime: outTime,
+        cleaningWork: getCleaningAnswer(),
         workPeriod: period,
         activityHours: activityHours,
         remarks: document.getElementById('remarksInput').value,
@@ -1925,6 +1946,7 @@
       [t('thInOut'), (sub.inTime || '-') + ' — ' + (sub.outTime || '-')],
       [t('grandTotalLabel'), Number(sub.totalWorkingHours).toFixed(2) + ' ' + t('hrsUnit')]
     ];
+    if (cleaningAnswerText(sub)) kvItems.splice(kvItems.length - 1, 0, [t('cleaningTitle'), cleaningAnswerText(sub)]);
     kvItems.forEach(function (pair) {
       var box = document.createElement('div');
       box.className = 'receipt-kv';
@@ -2055,6 +2077,7 @@
   }
 
   function resetFormState(fullReset) {
+    updateCleaningQuestion('');
     hideAlert();
     clearAllFieldErrors();
     document.getElementById('remarksInput').value = '';
@@ -2611,6 +2634,7 @@
       employeeRecordId: empId,
       inTime: document.getElementById('inTimeInput').value || '',
       outTime: document.getElementById('outTimeInput').value || '',
+      cleaningWork: getCleaningAnswer(),
       remarks: document.getElementById('remarksInput').value || '',
       activityHours: APP_STATE.currentHoursDraft || {}
     };
@@ -2628,6 +2652,7 @@
     onEmployeeChange();
     if (wd.inTime) document.getElementById('inTimeInput').value = wd.inTime;
     if (wd.outTime) document.getElementById('outTimeInput').value = wd.outTime;
+    if (wd.cleaningWork) setCleaningAnswer(wd.cleaningWork);
     if (wd.remarks) document.getElementById('remarksInput').value = wd.remarks;
     recalculateTotals();
   }
@@ -3557,6 +3582,49 @@
           document.getElementById('alertBanner').classList.add('hidden');
         }
 
+  /* ---- Cleaning Work – Yes / No (peons and attendants only, chosen by work category) ---- */
+  var CLEANING_QUESTION_KEYS = {
+    'Office Peon': 'cleaningQOfficePeon',
+    'Library Attendant': 'cleaningQLibraryAttendant',
+    'Lab Attendant': 'cleaningQLabAttendant'
+  };
+
+  function getCleaningAnswer() {
+    var checked = document.querySelector('input[name="cleaningWork"]:checked');
+    return checked ? checked.value : '';
+  }
+
+  function setCleaningAnswer(value) {
+    var radios = document.querySelectorAll('input[name="cleaningWork"]');
+    for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === value;
+  }
+
+  function updateCleaningQuestion(category, keepAnswer) {
+    var box = document.getElementById('cleaningWorkBox');
+    if (!box) return;
+    if (!keepAnswer) setCleaningAnswer('');
+    clearFieldError('cleaningWork');
+    var key = CLEANING_QUESTION_KEYS[category];
+    if (!key) {
+      box.classList.add('hidden');
+      return;
+    }
+    var q = document.getElementById('cleaningQuestionText');
+    q.setAttribute('data-i18n', key);
+    q.textContent = t(key);
+    box.classList.remove('hidden');
+  }
+
+  function cleaningAnswerText(sub) {
+    var key = CLEANING_QUESTION_KEYS[sub.workCategory];
+    if (!key || !sub.cleaningWork) return '';
+    return t(key) + ' — ' + (sub.cleaningWork === 'Yes' ? t('cleaningYes') : t('cleaningNo'));
+  }
+
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.name === 'cleaningWork') clearFieldError('cleaningWork');
+  });
+
   function setFieldError(errKey, inputId, message) {
           var errEl = document.getElementById('err-' + errKey);
           if (errEl) errEl.textContent = message;
@@ -3575,6 +3643,7 @@
             rawDesignation: 'designationSelect',
             inTime: 'inTimeInput',
             outTime: 'outTimeInput',
+            cleaningWork: 'cleaningYes',
             workPeriod: 'workPeriodSelect',
             confirmedDeclaration: 'declarationCheck'
           };

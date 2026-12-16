@@ -575,6 +575,23 @@
             <!-- Dynamic Activities Container -->
             <div id="activitiesContainer" class="hidden"></div>
 
+            <!-- Cleaning Work – Yes / No (peons and attendants only) -->
+            <fieldset id="cleaningWorkBox" class="cleaning-box hidden">
+              <legend data-i18n="cleaningTitle">Cleaning Work – Yes / No</legend>
+              <p id="cleaningQuestionText" class="cleaning-question"></p>
+              <div class="cleaning-options">
+                <label class="cleaning-option">
+                  <input type="radio" id="cleaningYes" name="cleaningWork" value="Yes" />
+                  <span data-i18n="cleaningYes">Yes</span>
+                </label>
+                <label class="cleaning-option">
+                  <input type="radio" id="cleaningNo" name="cleaningWork" value="No" />
+                  <span data-i18n="cleaningNo">No</span>
+                </label>
+              </div>
+              <small class="field-error" id="err-cleaningWork" aria-live="polite"></small>
+            </fieldset>
+
             <!-- Read-Only Totals Bar -->
             <div id="totalsSummaryBox" class="totals-box hidden">
               <div class="totals-grid">

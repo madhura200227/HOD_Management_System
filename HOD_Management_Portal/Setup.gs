@@ -563,10 +563,11 @@ function ensureSubmissionsSheet_(ss) {
     'Submitted_By_User',
     'Status',
     'In_Time',
-    'Out_Time'
+    'Out_Time',
+    'Cleaning_Work'
   ];
   var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.SUBMISSIONS, headers, '#1E3A5F');
-  ensureTrailingHeaders_(sheet, ['In_Time', 'Out_Time'], 20, '#1E3A5F');
+  ensureTrailingHeaders_(sheet, ['In_Time', 'Out_Time', 'Cleaning_Work'], 20, '#1E3A5F');
   return sheet;
 }
 

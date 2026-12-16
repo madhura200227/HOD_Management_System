@@ -458,6 +458,20 @@ function submitWorkDistribution(payload) {
       );
     }
 
+    // Cleaning Work – Yes / No: compulsory for peons and attendants only
+    var cleaningWork = '';
+    if (CLEANING_QUESTIONS[workCategory]) {
+      cleaningWork = normalizeCleaningAnswer_(payload.cleaningWork);
+      if (!cleaningWork) {
+        return buildValidationError_(
+          'REQUIRED_FIELDS_MISSING',
+          'Please answer the Cleaning Work question (Yes / No).',
+          'कृपया स्वच्छतेच्या कामाच्या प्रश्नाचे उत्तर (होय / नाही) द्या.',
+          { cleaningWork: 'Please select Yes or No / कृपया होय किंवा नाही निवडा.' }
+        );
+      }
+    }
+
     var categoryActivities = activitiesByCategory[workCategory] || [];
     if (categoryActivities.length === 0) {
       return buildValidationError_(
@@ -652,7 +666,8 @@ function submitWorkDistribution(payload) {
       submittedByUser,
       'SUBMITTED',
       inTime,
-      outTime
+      outTime,
+      cleaningWork
     ];
 
     var nextSubRow = subSheet.getLastRow() + 1;
@@ -707,6 +722,7 @@ function submitWorkDistribution(payload) {
         workCategory: workCategory,
         inTime: inTime,
         outTime: outTime,
+        cleaningWork: cleaningWork,
         regularHoursTotal: regularHoursTotal,
         sessionalHoursTotal: sessionalHoursTotal,
         totalWorkingHours: totalWorkingHours,
@@ -2273,6 +2289,7 @@ function readRecentSubmissions_(ss, hodFilter, departmentFilter, limit) {
       status: normalizeSpaces_(row[19]) || 'SUBMITTED',
       inTime: normalizeSpaces_(row[20]),
       outTime: normalizeSpaces_(row[21]),
+      cleaningWork: normalizeSpaces_(row[22]),
       breakdown: breakdown
     });
 
@@ -2368,6 +2385,41 @@ function checkDuplicateSubmission_(subSheet, biometricNo, employeeName, departme
     }
   }
   return null;
+}
+
+/**
+ * Cleaning Work – Yes / No question, asked only of peons and attendants (chosen by work category).
+ * The answer is stored as 'Yes' / 'No' in the Cleaning_Work column of the submissions sheet.
+ */
+var CLEANING_QUESTIONS = {
+  'Office Peon': {
+    en: 'Do you clean classrooms (झाडू मारणे व फरशी पुसणे)?',
+    mr: 'आपण वर्गखोल्यांची स्वच्छता (झाडू मारणे व फरशी पुसणे) करता का?'
+  },
+  'Library Attendant': {
+    en: 'Do you clean the library or study room (झाडू मारणे व फरशी पुसणे)?',
+    mr: 'आपण ग्रंथालय किंवा अभ्यासिकेची स्वच्छता (झाडू मारणे व फरशी पुसणे) करता का?'
+  },
+  'Lab Attendant': {
+    en: 'Do you clean the laboratory or departmental classrooms (झाडू मारणे व फरशी पुसणे)?',
+    mr: 'आपण प्रयोगशाळा किंवा विभागातील वर्गखोल्यांची स्वच्छता (झाडू मारणे व फरशी पुसणे) करता का?'
+  }
+};
+
+/** @private */
+function normalizeCleaningAnswer_(value) {
+  var v = normalizeSpaces_(value).toLowerCase();
+  if (v === 'yes') return 'Yes';
+  if (v === 'no') return 'No';
+  return '';
+}
+
+/** Question and answer as one line for PDFs, e.g. "Do you clean classrooms (…)? — Yes / होय". @private */
+function cleaningPdfText_(sub) {
+  var q = CLEANING_QUESTIONS[sub.workCategory];
+  var ans = normalizeCleaningAnswer_(sub.cleaningWork);
+  if (!q || !ans) return '';
+  return q.en + ' — ' + ans + ' / ' + (ans === 'Yes' ? 'होय' : 'नाही');
 }
 
 /**
@@ -2810,6 +2862,7 @@ function findSubmissionById_(ss, submissionId) {
       status: normalizeSpaces_(row[19]) || 'SUBMITTED',
       inTime: normalizeSpaces_(row[20]),
       outTime: normalizeSpaces_(row[21]),
+      cleaningWork: normalizeSpaces_(row[22]),
       breakdown: breakdown
     };
   }
@@ -2907,6 +2960,7 @@ function buildSingleEmployeeReportBodyHtml_(sub) {
     '<tr class="emp-hl"><td class="lbl">Employee Name</td><td class="emp-name">' + escapeHtml_(sub.employeeName) + '</td><td class="lbl">Biometric No</td><td>' + escapeHtml_(sub.biometricNo) + '</td></tr>' +
     '<tr class="emp-hl"><td class="lbl">Designation</td><td>' + escapeHtml_(sub.rawDesignation) + '</td><td class="lbl">Work Category</td><td>' + escapeHtml_(sub.workCategory) + '</td></tr>' +
     '<tr><td class="lbl">College In Time (entered college)</td><td>' + escapeHtml_(sub.inTime || '-') + '</td><td class="lbl">College Out Time (left college)</td><td>' + escapeHtml_(sub.outTime || '-') + '</td></tr>' +
+    (cleaningPdfText_(sub) ? '<tr><td class="lbl">Cleaning Work</td><td colspan="3">' + escapeHtml_(cleaningPdfText_(sub)) + '</td></tr>' : '') +
     '</table>' +
     '<table class="tbl"><thead><tr><th style="width:6%;">#</th><th style="width:14%;">Section</th><th>Work Activity</th><th style="width:14%;text-align:right;">Hours</th></tr></thead><tbody>' +
     rowsHtml +

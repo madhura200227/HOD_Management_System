@@ -1130,4 +1130,65 @@
       animation-duration: 2s;
     }
   }
+
+  /* Cleaning Work – Yes / No */
+  .cleaning-box {
+    min-width: 0;
+    margin: 16px 0 0;
+    padding: 14px 16px 12px;
+    border: 1px solid rgba(122, 31, 43, 0.25);
+    border-radius: 10px;
+    background: #fffaf6;
+  }
+  .cleaning-box legend {
+    padding: 0 6px;
+    font-weight: 700;
+    color: #7a1f2b;
+  }
+  .cleaning-question {
+    margin: 0 0 10px;
+    line-height: 1.5;
+  }
+  .cleaning-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .cleaning-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+  .cleaning-option input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: #7a1f2b;
+    cursor: pointer;
+  }
+  .cleaning-option:hover {
+    border-color: #7a1f2b;
+  }
+  .cleaning-option:has(input:checked) {
+    border-color: #7a1f2b;
+    background: #fbeef0;
+    font-weight: 600;
+  }
+  .cleaning-option:has(input:focus-visible) {
+    outline: 2px solid #7a1f2b;
+    outline-offset: 2px;
+  }
+  .cleaning-option input.has-error {
+    outline: 2px solid #c0392b;
+    outline-offset: 2px;
+  }
 </style>
