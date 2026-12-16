@@ -48,7 +48,8 @@ var STAFF_COL = {
   SUBMITTED_BY: 16,
   STATUS: 17,
   IN_TIME: 18,
-  OUT_TIME: 19
+  OUT_TIME: 19,
+  CLEANING_WORK: 20
 };
 
 /**
@@ -131,9 +132,12 @@ function ensureStaffSubmissionsSheet_(ss) {
     'Submitted_By_User',
     'Status',
     'In_Time',
-    'Out_Time'
+    'Out_Time',
+    'Cleaning_Work'
   ];
-  return getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.STAFF_SUBMISSIONS, headers, '#2E5E3A');
+  var sheet = getOrCreateSheetWithHeaders_(ss, SHEET_NAMES.STAFF_SUBMISSIONS, headers, '#2E5E3A');
+  ensureTrailingHeaders_(sheet, ['Cleaning_Work'], 20, '#2E5E3A');
+  return sheet;
 }
 
 /**
@@ -955,4 +959,31 @@ function getWorkActivitiesSeedData_() {
       'Work after examination',
       'परीक्षेनंतरचे कामकाज', 'Examination', 'TRUE']
   ];
+}
+
+/**
+ * Adds any missing header names after the existing columns (same helper as the HOD portal).
+ * @private
+ */
+function ensureTrailingHeaders_(sheet, extraHeaders, baseColCount, headerBg) {
+  var lastCol = sheet.getLastColumn();
+  var row1 = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+  var existingSet = {};
+  for (var i = 0; i < row1.length; i++) {
+    var colName = normalizeSpaces_(row1[i]);
+    if (colName) existingSet[colName] = true;
+  }
+  var nextCol = Math.max(lastCol, baseColCount || 0) + 1;
+  for (var e = 0; e < extraHeaders.length; e++) {
+    if (!existingSet[extraHeaders[e]]) {
+      sheet.getRange(1, nextCol, 1, 1)
+        .setValue(extraHeaders[e])
+        .setFontWeight('bold')
+        .setBackground(headerBg || '#1E3A5F')
+        .setFontColor('#FFFFFF')
+        .setWrap(true)
+        .setVerticalAlignment('middle');
+      nextCol++;
+    }
+  }
 }
