@@ -532,7 +532,7 @@
     container.innerHTML = '';
 
     var cat = emp.workCategory;
-    updateCleaningQuestion(cat, preserveHours);
+    updateCleaningQuestion(cleaningCategoryFor(cat, emp.rawDesignation), preserveHours);
     if (APP_STATE.supportedCategories.indexOf(cat) === -1) {
       container.classList.add('hidden');
       totalsBox.classList.add('hidden');
@@ -779,7 +779,7 @@
     if (empId && !desig) { setFieldError('rawDesignation', 'designationSelect', t('errRequired')); valid = false; }
     if (!inTime) { setFieldError('inTime', 'inTimeInput', t('errRequired')); valid = false; }
     if (!outTime) { setFieldError('outTime', 'outTimeInput', t('errRequired')); valid = false; }
-    if (APP_STATE.selectedEmployee && CLEANING_QUESTION_KEYS[APP_STATE.selectedEmployee.workCategory] && !getCleaningAnswer()) {
+    if (APP_STATE.selectedEmployee && cleaningCategoryFor(APP_STATE.selectedEmployee.workCategory, APP_STATE.selectedEmployee.rawDesignation) && !getCleaningAnswer()) {
       setFieldError('cleaningWork', 'cleaningYes', t('cleaningRequired'));
       valid = false;
     }
@@ -1188,6 +1188,12 @@
     'Lab Attendant': 'cleaningQLabAttendant'
   };
 
+  function cleaningCategoryFor(workCategory, rawDesignation) {
+    if (CLEANING_QUESTION_KEYS[workCategory]) return workCategory;
+    if (workCategory === 'Examination Staff' && /peon/i.test(String(rawDesignation || ''))) return 'Office Peon';
+    return '';
+  }
+
   function getCleaningAnswer() {
     var checked = document.querySelector('input[name="cleaningWork"]:checked');
     return checked ? checked.value : '';
@@ -1215,7 +1221,7 @@
   }
 
   function cleaningAnswerText(sub) {
-    var key = CLEANING_QUESTION_KEYS[sub.workCategory];
+    var key = CLEANING_QUESTION_KEYS[cleaningCategoryFor(sub.workCategory, sub.rawDesignation)];
     if (!key || !sub.cleaningWork) return '';
     return t(key) + ' — ' + (sub.cleaningWork === 'Yes' ? t('cleaningYes') : t('cleaningNo'));
   }
