@@ -1005,7 +1005,9 @@ function isNovember2026Entry_(tsVal) {
  */
 var PERSON_CATEGORY_OVERRIDES = {
   // Bharat Shidhappa Gadekar — Estate Officer, Administration Office: works as Clerk
-  '80111': 'Office Clerk'
+  '80111': 'Office Clerk',
+  // Ravindra Jayram Joshi — recorded as Lab Attendant, Accounts: works as Peon
+  '4061': 'Office Peon'
 };
 
 /**

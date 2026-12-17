@@ -460,7 +460,7 @@ function submitWorkDistribution(payload) {
 
     // Cleaning Work – Yes / No: compulsory for peons and attendants only
     var cleaningWork = '';
-    if (CLEANING_QUESTIONS[workCategory]) {
+    if (cleaningQuestionCategory_(workCategory, empMatch.rawDesignation)) {
       cleaningWork = normalizeCleaningAnswer_(payload.cleaningWork);
       if (!cleaningWork) {
         return buildValidationError_(
@@ -2406,6 +2406,17 @@ var CLEANING_QUESTIONS = {
   }
 };
 
+/**
+ * Which cleaning question applies: the employee's own category, or the classroom question
+ * (Office Peon) for peons in the Examination department. '' means no question.
+ * @private
+ */
+function cleaningQuestionCategory_(workCategory, rawDesignation) {
+  if (CLEANING_QUESTIONS[workCategory]) return workCategory;
+  if (workCategory === 'Examination Staff' && /peon/i.test(normalizeSpaces_(rawDesignation))) return 'Office Peon';
+  return '';
+}
+
 /** @private */
 function normalizeCleaningAnswer_(value) {
   var v = normalizeSpaces_(value).toLowerCase();
@@ -2416,7 +2427,7 @@ function normalizeCleaningAnswer_(value) {
 
 /** Question and answer as one line for PDFs, e.g. "Do you clean classrooms (…)? — Yes / होय". @private */
 function cleaningPdfText_(sub) {
-  var q = CLEANING_QUESTIONS[sub.workCategory];
+  var q = CLEANING_QUESTIONS[cleaningQuestionCategory_(sub.workCategory, sub.rawDesignation)];
   var ans = normalizeCleaningAnswer_(sub.cleaningWork);
   if (!q || !ans) return '';
   return q.en + ' — ' + ans + ' / ' + (ans === 'Yes' ? 'होय' : 'नाही');
